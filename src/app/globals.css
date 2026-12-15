@@ -1492,3 +1492,19 @@ body {
   cursor: not-allowed;
   filter: saturate(0.4);
 }
+
+/* Dashboard typography and navigation across staff, student and family views. */
+.school-workspace {
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --sidebar: #0e2249;
+  --sidebar-accent: #1b3762;
+  --sidebar-border: #294368;
+  font-family: var(--font-sans);
+}
+.school-workspace .dashboard-main {
+  background-color: color-mix(in srgb, var(--background) 96%, #80acff);
+}
+.school-workspace .dashboard-main .input-field {
+  border-color: color-mix(in srgb, var(--foreground) 15%, var(--border));
+}

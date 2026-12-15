@@ -71,7 +71,7 @@ export function PageTabs<Id extends string>({ tabs, active, onSelect, label, idP
   };
 
   return (
-    <div className={cn('mb-6 max-w-full overflow-x-auto overscroll-x-contain rounded-2xl border border-border bg-card p-1.5 shadow-sm [scrollbar-width:thin] sm:w-fit', className)}>
+    <div className={cn('mb-6 max-w-full overflow-x-auto overscroll-x-contain rounded-2xl border border-border bg-card p-1.5 shadow-sm [scrollbar-width:thin] sm:w-full', className)}>
       <div role="tablist" aria-label={label} className="flex min-w-max gap-1">
         {tabs.map((t, i) => {
           const selected = active === t.id;
@@ -88,8 +88,8 @@ export function PageTabs<Id extends string>({ tabs, active, onSelect, label, idP
               onClick={() => onSelect(t.id)}
               onKeyDown={e => onKeyDown(e, i)}
               className={cn(
-                'flex min-h-11 flex-1 justify-center sm:flex-none items-center gap-2 rounded-xl px-3 text-sm font-medium whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4',
-                selected ? 'bg-primary font-semibold text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                'flex min-h-11 flex-1 justify-center sm:flex-1 items-center gap-2 rounded-xl px-3 text-sm font-medium whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4',
+                selected ? 'bg-blue-600 font-semibold text-white shadow-sm' : 'bg-background/60 text-foreground hover:bg-muted hover:text-foreground',
               )}
             >
               <span className={cn('flex size-6 items-center justify-center rounded-lg transition-colors', !selected && TONES[t.hue].tile)} aria-hidden>

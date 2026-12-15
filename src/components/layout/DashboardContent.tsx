@@ -24,7 +24,7 @@ export default function DashboardContent({ children }: { children: React.ReactNo
         // localStorage is client-only, so the persisted value can't seed
         // useState without a hydration mismatch; one post-mount sync is fine.
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setCollapsedState(localStorage.getItem(COLLAPSE_KEY) !== 'false');
+        setCollapsedState((localStorage.getItem(COLLAPSE_KEY) ?? String(window.innerWidth < 1120)) === 'true');
     }, []);
 
     const setCollapsed = (val: boolean) => {
@@ -56,7 +56,7 @@ export default function DashboardContent({ children }: { children: React.ReactNo
     }
 
     return (
-        <div style={{ minHeight: '100vh' }}>
+        <div className="school-workspace" style={{ minHeight: '100vh' }}>
             <Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
 
             <main className="dashboard-main" style={{

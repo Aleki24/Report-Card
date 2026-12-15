@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { fonts } from '@/lib/theme';
 import React from 'react';
@@ -13,7 +13,7 @@ import { dashboardActions, totalAttendanceCount } from '@shared/dashboard';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { useCurrentUser } from '@/lib/UserContext';
 import { hueForHref } from '@/lib/hues';
-import { ErrorBanner } from '@/components/ui';
+import { Card, ErrorBanner } from '@/components/ui';
 import { OperationsOverview } from '@/components/OperationsOverview';
 import { PendingSchoolsNotice, PlatformBillingNotice } from '@/components/platform/PendingSchools';
 import { GradeResults } from './GradeResults';
@@ -74,15 +74,26 @@ export function AdminHome({ name }: { name: string }) {
                     <Reveal index={i++}>
                         {hasModule('analytics') ? (
                             <Pressable accessibilityRole="link" onPress={() => router.push('/staff/analytics')}>
-                                <LinearGradient colors={['#102a60', '#1555ce']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 24, padding: 20, marginBottom: 22 }}>
-                                    <Text style={{ color: '#dbeafe', fontFamily: fonts.bold, marginBottom: 10 }}>Academic performance · This year</Text>
+                                <LinearGradient colors={['#151c83', '#1554ed', '#082780']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 18, padding: 18, marginBottom: 14, overflow: 'hidden' }}>
+                                    <View pointerEvents="none" style={{ position: 'absolute', right: -40, top: -110, width: 270, height: 195, borderRadius: 140, transform: [{ rotate: '26deg' }], backgroundColor: '#ffffff12' }} />
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, marginBottom: 12 }}>
+                                        <Text style={{ color: '#fff', fontFamily: fonts.display, fontSize: 18 }}>Academic performance</Text>
+                                        <Text style={{ color: '#dbeafe', fontFamily: fonts.medium, fontSize: 12 }}>This year</Text>
+                                    </View>
                                     <AcademicSummary summary={data.academicSummary} />
-                                    <Text style={{ color: '#fff', marginTop: 14, fontFamily: fonts.bold }}>View analytics ↗</Text>
+                                    <Text style={{ color: '#fff', marginTop: 10, fontFamily: fonts.bold, textAlign: 'right' }}>View analytics →</Text>
                                 </LinearGradient>
                             </Pressable>
                         ) : null}
-                        <SectionTitle title="Needs your attention" />
-                        <TodoList data={{ ...data, takesRegisters: hasModule('attendance') && data.takesRegisters, hasFeeData: hasModule('fees') && data.hasFeeData }} />
+                        <Card style={{ paddingBottom: 8 }}>
+                            <SectionTitle title="Needs your attention" />
+                            <TodoList data={{ ...data, takesRegisters: hasModule('attendance') && data.takesRegisters, hasFeeData: hasModule('fees') && data.hasFeeData }} />
+                        </Card>
+                    </Reveal>
+
+                    <Reveal index={i++}>
+                        <SectionTitle title="Quick actions" />
+                        <QuickActionGrid actions={dashboardActions(QUICK_ACTIONS, hasModule)} />
                     </Reveal>
 
                     <Reveal index={i++}>
@@ -99,10 +110,7 @@ export function AdminHome({ name }: { name: string }) {
                         </OperationsOverview>
                     </Reveal>
 
-                    <Reveal index={i++}>
-                        <SectionTitle title="Quick actions" />
-                        <QuickActionGrid actions={dashboardActions(QUICK_ACTIONS, hasModule)} />
-                    </Reveal>
+
 
                     <Reveal index={i++}>
                         <GradeResults passMark={passMark} />
@@ -111,8 +119,8 @@ export function AdminHome({ name }: { name: string }) {
                     <Reveal index={i++} style={{ marginTop: 20 }}>
                         {hasModule('analytics') ? (
                             <InsightCard
-                                title="How classes are doing"
-                                meta={`${(data.classPerformance ?? []).filter((c) => c.markCount > 0).length} with marks · weakest first`}
+                                title="Class performance"
+                                meta={`${(data.classPerformance ?? []).filter((c) => c.markCount > 0).length} with marks · lowest pass rate first`}
                                 action={{ label: 'Analytics', href: '/staff/analytics' }}
                             >
                                 <ClassPerformanceList classes={data.classPerformance ?? []} passMark={passMark} />

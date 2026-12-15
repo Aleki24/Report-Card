@@ -41,7 +41,7 @@ export default function PageHeader({ title, description, eyebrow, icon: Icon, hu
         </nav>
       )}
 
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           {Icon && (
             <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-md sm:size-12', tone.gradient)} aria-hidden>
@@ -50,11 +50,11 @@ export default function PageHeader({ title, description, eyebrow, icon: Icon, hu
           )}
           <div className="min-w-0">
             {eyebrow && <p className={cn('mb-0.5 text-[11px] font-semibold tracking-widest uppercase', tone.text)}>{eyebrow}</p>}
-            <h1 className="font-display text-[1.375rem] font-bold tracking-tight text-foreground sm:text-[1.75rem]">{title}</h1>
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl xl:text-4xl">{title}</h1>
             {description && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>}
           </div>
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 md:justify-end">
           {action}
           <GuideLink />
         </div>

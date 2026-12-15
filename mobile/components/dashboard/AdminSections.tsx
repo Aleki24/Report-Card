@@ -38,13 +38,13 @@ export function TodoList({ data }: { data: DashboardData }) {
                 const Icon = TODO_ICONS[t.key];
                 const tone = tones[t.hue];
                 return (
-                    <PressScale key={t.key} onPress={() => router.push(appHref(t.href))} style={[styles.todo, { borderLeftColor: tone.solid }]} accessibilityRole="link" accessibilityLabel={`${t.title}. ${t.cta}`}>
+                    <PressScale key={t.key} onPress={() => router.push(appHref(t.href))} style={[styles.todo, { borderTopColor: colors.border, borderTopWidth: 1 }]} accessibilityRole="link" accessibilityLabel={`${t.title}. ${t.cta}`}>
                         <View style={[styles.todoIcon, { backgroundColor: tone.bg }]}><Icon size={19} color={tone.fg} /></View>
                         <View style={{ flex: 1, minWidth: 0 }}>
                             <Text style={styles.todoTitle}>{t.title}</Text>
                             <Text style={styles.todoDetail}>{t.detail}</Text>
-                            <Text style={[styles.todoCta, { color: tone.fg }]}>{t.cta} →</Text>
                         </View>
+                        <Text style={[styles.todoCta, { color: colors.primary }]}>{t.cta} →</Text>
                     </PressScale>
                 );
             })}
@@ -196,20 +196,25 @@ export function UpcomingRounds({ rounds }: { rounds: readonly UpcomingRound[] })
 
 /** Leads with pass rate: the mean mostly says how hard the papers were. */
 export function AcademicSummary({ summary }: { summary: DashboardData['academicSummary'] }) {
-    const { colors } = useTheme();
     const styles = useStyles();
     if (summary.markCount === 0 || summary.passRate == null) return <Text style={{ color: '#fff' }}>Your school average and pass rate will appear after marks are entered.</Text>;
     return (
         <View>
-            <View style={styles.bigRow}>
-                <CountUp value={`${summary.passRate}%`} style={[styles.big, { color: '#fff' }]} />
-                <Text style={[styles.todoDetail, { color: '#dbeafe' }]}>of marks at or above {summary.passMark}%</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+                <View style={{ minWidth: '40%' }}>
+                    <CountUp value={`${summary.passRate}%`} style={[styles.big, { color: '#fff' }]} />
+                    <Text style={styles.metricLabel}>Pass rate</Text>
+                </View>
+                {summary.recentAvg != null ? (
+                    <View>
+                        <CountUp value={`${summary.recentAvg}%`} style={[styles.big, { color: '#fff' }]} />
+                        <Text style={styles.metricLabel}>Average mark</Text>
+                    </View>
+                ) : null}
             </View>
-            <View style={{ marginTop: spacing.md }}><Meter value={summary.passRate} color="#5eead4" height={10} /></View>
-            <View style={styles.legendRow}>
-                <Text style={{ color: '#fff' }}>{passRateLabel(summary.passRate)}</Text>
-                {summary.recentAvg != null ? <Text style={[styles.todoDetail, { color: '#dbeafe' }]}>{summary.recentAvg}% average · {summary.markCount.toLocaleString()} marks</Text> : null}
-            </View>
+            <View style={{ marginVertical: spacing.md }}><Meter value={summary.passRate} color="#67f5cc" height={10} /></View>
+            <Text style={styles.metricLabel}>{summary.markCount.toLocaleString()} marks · Pass mark {summary.passMark}%</Text>
+            <Text style={{ color: '#dbeafe', fontSize: 12, marginTop: 3 }}>{passRateLabel(summary.passRate)}</Text>
         </View>
     );
 }
@@ -296,11 +301,12 @@ export function RecentActivity({ activities }: { activities: DashboardData['rece
 
 const useStyles = makeStyles((colors) => ({
     caughtUp: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderRadius: radius.xxl, borderWidth: 1, padding: spacing.lg },
-    todo: { flexDirection: 'row', gap: spacing.md, backgroundColor: colors.card, borderRadius: radius.xxl, borderWidth: 1, borderColor: colors.border, borderLeftWidth: 4, padding: spacing.md, ...shadowFor(colors) },
+    metricLabel: { color: '#fff', fontSize: 13, fontFamily: fonts.medium },
+    todo: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 10 },
     todoIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
     todoTitle: { fontSize: 14, lineHeight: 19, fontFamily: fonts.bold, color: colors.foreground },
     todoDetail: { fontSize: 12, lineHeight: 17, fontFamily: fonts.regular, color: colors.muted, marginTop: 2 },
-    todoCta: { fontSize: 13, fontFamily: fonts.bold, marginTop: spacing.sm },
+    todoCta: { maxWidth: '29%', textAlign: 'right', fontSize: 12, fontFamily: fonts.bold },
     setup: { backgroundColor: colors.card, borderRadius: radius.xxl, borderWidth: 1, borderColor: colors.primary, padding: spacing.lg, marginBottom: spacing.md },
     setupHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginBottom: spacing.md },
     setupTitle: { fontSize: 15, fontFamily: fonts.display, color: colors.foreground },

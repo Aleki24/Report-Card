@@ -32,36 +32,38 @@ function Beadwork() {
 const dayMonth = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 
 /** "Term 3 · 2026 · Week 5 of 12 · 47 days left", the break, or a nudge to set dates. */
-function TermLine({ term, canEditTerms }: { term: TermSummary | null; canEditTerms: boolean }) {
+function TermLine({ term, canEditTerms, plain }: { term: TermSummary | null; canEditTerms: boolean; plain?: boolean }) {
+    const { colors } = useTheme();
+    const ink = plain ? { color: colors.foreground } : undefined;
     const styles = useStyles();
     const router = useRouter();
     if (!term || term.kind === 'none') {
         return canEditTerms ? (
             <Pressable onPress={() => router.push('/staff/settings?tab=calendar')} accessibilityRole="link">
-                <Text style={styles.termText}>No term dates set. <Text style={styles.termLink}>Add your terms ›</Text></Text>
+                <Text style={[styles.termText, ink]}>No term dates set. <Text style={[styles.termLink, plain && { color: colors.primary }]}>Add your terms ›</Text></Text>
             </Pressable>
-        ) : <Text style={styles.termText}>Your school hasn’t set its term dates yet.</Text>;
+        ) : <Text style={[styles.termText, ink]}>Your school hasn’t set its term dates yet.</Text>;
     }
     if (term.kind === 'break') {
         return (
             <View style={styles.termRow}>
-                <View style={styles.pill}><Text style={styles.pillText}>School break</Text></View>
-                <Text style={styles.termText}>{term.nextName && term.nextStart ? `${term.nextName} opens ${dayMonth(term.nextStart)}` : 'No upcoming term dates set'}</Text>
+                <View style={[styles.pill, plain && { backgroundColor: colors.primarySoft }]}><Text style={[styles.pillText, ink]}>School break</Text></View>
+                <Text style={[styles.termText, ink]}>{term.nextName && term.nextStart ? `${term.nextName} opens ${dayMonth(term.nextStart)}` : 'No upcoming term dates set'}</Text>
             </View>
         );
     }
-    const progress = Math.max(0, Math.min(100, Math.round((term.week / term.weeks) * 100)));
+    const progress = Math.max(0, Math.min(100, Math.round((term.week / Math.max(1, term.weeks)) * 100)));
     return (
         <View>
             <View style={styles.termRow}>
-                <View style={styles.pill}>
-                    <CalendarRange size={12} color="#ffffff" />
-                    <Text style={styles.pillText}>{[term.name, term.year].filter(Boolean).join(' · ')}</Text>
+                <View style={[styles.pill, plain && { backgroundColor: colors.primarySoft }]}>
+                    <CalendarRange size={12} color={plain ? colors.primary : "#ffffff"} />
+                    <Text style={[styles.pillText, ink]}>{[term.name, term.year].filter(Boolean).join(' · ')}</Text>
                 </View>
-                <Text style={styles.termText}>Week {term.week} of {term.weeks} · {term.daysLeft === 0 ? 'ends today' : `${term.daysLeft} day${term.daysLeft === 1 ? '' : 's'} left`}</Text>
+                <Text style={[styles.termText, ink]}>Week {term.week} of {term.weeks} · {term.daysLeft === 0 ? 'ends today' : `${term.daysLeft} day${term.daysLeft === 1 ? '' : 's'} left`}</Text>
             </View>
-            <View style={styles.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: progress }} accessibilityLabel="How far through the term">
-                <View style={[styles.fill, { width: `${progress}%` }]} />
+            <View style={[styles.track, plain && { backgroundColor: colors.border }]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: progress }} accessibilityLabel="How far through the term">
+                <View style={[styles.fill, plain && { backgroundColor: colors.success }, { width: `${progress}%` }]} />
             </View>
         </View>
     );
@@ -126,8 +128,8 @@ export function ProfileBar() {
                 <View style={styles.onlineDot} />
             </PressScale>
             <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.identityName} numberOfLines={1}>{[profile.first_name, profile.last_name].filter(Boolean).join(' ')}</Text>
-                <Text style={styles.identityRole} numberOfLines={1}>{[title, schoolName].filter(Boolean).join(' · ')}</Text>
+                <Text style={styles.identityName} numberOfLines={1}>{schoolName || [profile.first_name, profile.last_name].filter(Boolean).join(' ')}</Text>
+                <Text style={styles.identityRole} numberOfLines={1}>{[title, schoolName && [profile.first_name, profile.last_name].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</Text>
             </View>
             {schoolLogoUrl ? (
                 <View style={styles.crest}><Image source={{ uri: schoolLogoUrl }} style={styles.crestImg} resizeMode="contain" accessibilityLabel={schoolName ?? 'School logo'} /></View>
@@ -232,6 +234,30 @@ export function DashboardHero({ name, term, canEditTerms, eyebrow, summary, acti
     const styles = useStyles();
     const router = useRouter();
     const [query, setQuery] = React.useState('');
+    const { colors } = useTheme();
+    const plain = search && !summary && !stats?.length && !actions?.length;
+    if (plain) {
+        return (
+            <View style={{ marginBottom: spacing.md }}>
+                <Text style={[styles.greeting, { color: colors.foreground, fontSize: 25, lineHeight: 32, marginBottom: 6 }]} accessibilityRole="header">{getGreeting()}, {name || 'there'}</Text>
+                <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 6 }}>{eyebrow ?? `${getSwahiliGreeting()} · ${formatLongToday()}`}</Text>
+                <TermLine term={term} canEditTerms={canEditTerms} plain />
+                <View style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <Search size={17} color={colors.muted} />
+                    <TextInput
+                        value={query}
+                        onChangeText={setQuery}
+                        placeholder="Find a learner by name or adm. no."
+                        placeholderTextColor={colors.placeholder}
+                        style={[styles.searchInput, { color: colors.foreground }]}
+                        returnKeyType="search"
+                        onSubmitEditing={() => { if (query.trim()) router.push(`/staff/people?search=${encodeURIComponent(query.trim())}`); }}
+                        accessibilityLabel="Find a learner"
+                    />
+                </View>
+            </View>
+        );
+    }
     return (
         <HeroFrame name={name} eyebrow={eyebrow}>
             <View style={{ marginTop: spacing.sm }}>
@@ -262,7 +288,7 @@ export function DashboardHero({ name, term, canEditTerms, eyebrow, summary, acti
 const useStyles = makeStyles((colors) => ({
     hero: { borderRadius: radius.xxxl, padding: spacing.lg, paddingBottom: spacing.lg + 10, overflow: 'hidden', marginBottom: spacing.sm },
     rings: { position: 'absolute', top: -20, right: -40 },
-    identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
+    identity: { backgroundColor: colors.card, borderRadius: radius.xl, padding: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
     avatarRing: { padding: 2, borderRadius: 26, borderWidth: 2, borderColor: colors.primary },
     avatar: { width: 44, height: 44, borderRadius: 22 },
     avatarBlank: { backgroundColor: colors.primarySolid, alignItems: 'center', justifyContent: 'center' },

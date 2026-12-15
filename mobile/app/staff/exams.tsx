@@ -1,3 +1,4 @@
+import { ProfileBar } from '@/components/dashboard/Hero';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useApi } from '@/lib/api';
@@ -20,10 +21,10 @@ import type { ExamSlot, Term } from '@/lib/types';
 type Tab = 'entry' | 'results' | 'all' | 'publish';
 
 const TABS = [
-    { value: 'entry', label: 'Mark entry' },
+    { value: 'entry', label: 'Enter marks' },
     { value: 'results', label: 'Results' },
     { value: 'all', label: 'All subjects' },
-    { value: 'publish', label: 'Publish' },
+    { value: 'publish', label: 'Release' },
 ] as const;
 
 const parseTab = (t: string | undefined): Tab => (t === 'results' || t === 'all' || t === 'publish' ? t : 'entry');
@@ -92,7 +93,7 @@ function ExamsContent() {
     };
 
     return (
-        <Screen>
+        <Screen header={<ProfileBar />}>
             <ScreenHeader title="Exams & Marks" description="Enter marks, review results and release them." />
             <SegmentedTabs tabs={TABS} value={tab} onChange={selectTab} />
 
@@ -108,7 +109,7 @@ function ExamsContent() {
             ) : exam ? (
                 <>
                     <ButtonRow>
-                        <Button size="sm" variant="ghost" label="← Choose another exam" onPress={() => setExam(null)} />
+                        <Button size="sm" variant="ghost" label="← Change exam" onPress={() => setExam(null)} />
                     </ButtonRow>
                     {tab === 'entry' ? (
                         <MarkEntry key={exam.id} exam={exam} structure={structure.data} />

@@ -187,13 +187,15 @@ export function QuickActionGrid({ actions }: { actions: readonly QuickAction[] }
     const { tones } = useTheme();
     const styles = useStyles();
     const router = useRouter();
+    const { width, fontScale } = useWindowDimensions();
+    const columns = Math.min(8, Math.max(2, Math.floor((width - 24) / (85 * Math.max(1, fontScale)))));
     return (
         <View style={styles.qaGrid}>
             {actions.map(({ label, icon: Icon, hue, href }) => (
-                <View key={label} style={styles.qaCell}>
+                <View key={label} style={[styles.qaCell, { width: `${100 / columns}%` }]}>
                     <PressScale onPress={() => router.push(href)} style={styles.qa} accessibilityRole="link" accessibilityLabel={label}>
                         <View style={[styles.qaIcon, { backgroundColor: tones[hue].bg }]}><Icon size={20} color={tones[hue].fg} strokeWidth={2.2} /></View>
-                        <Text style={styles.qaLabel} numberOfLines={2}>{label}</Text>
+                        <Text style={styles.qaLabel}>{label}</Text>
                     </PressScale>
                 </View>
             ))}
@@ -282,7 +284,7 @@ export function LegendItem({ color, count, label }: { color: string; count: numb
 
 const useStyles = makeStyles((colors) => ({
     sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.xl, marginBottom: spacing.md },
-    sectionTitle: { fontSize: 17, fontFamily: fonts.display, color: colors.foreground, letterSpacing: -0.3 },
+    sectionTitle: { fontSize: 19, fontFamily: fonts.display, color: colors.foreground, letterSpacing: -0.3 },
     sectionAction: { flexDirection: 'row', alignItems: 'center', gap: 2 },
     sectionActionText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.primary },
     kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
@@ -292,10 +294,10 @@ const useStyles = makeStyles((colors) => ({
     kpiValue: { fontSize: 20, fontFamily: fonts.display, letterSpacing: -0.5 },
     kpiTitle: { fontSize: 11, lineHeight: 14, fontFamily: fonts.medium, color: colors.muted, marginTop: 1 },
     qaGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
-    qaCell: { width: '25%', padding: 4 },
-    qa: { alignItems: 'center', gap: 7, paddingVertical: spacing.md, paddingHorizontal: 2, borderRadius: radius.xxl, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, minHeight: 96 },
-    qaIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-    qaLabel: { fontSize: 11, lineHeight: 14, fontFamily: fonts.semibold, color: colors.foreground, textAlign: 'center' },
+    qaCell: { padding: 4 },
+    qa: { flexGrow: 1, alignItems: 'center', gap: 7, paddingVertical: spacing.md, paddingHorizontal: 2, borderRadius: radius.xxl, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, minHeight: 96 },
+    qaIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+    qaLabel: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semibold, color: colors.foreground, textAlign: 'center' },
     insight: { backgroundColor: colors.card, borderRadius: radius.xxl, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.md, ...shadowFor(colors) },
     insightHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginBottom: spacing.md },
     insightTitle: { fontSize: 15, fontFamily: fonts.bold, color: colors.foreground },

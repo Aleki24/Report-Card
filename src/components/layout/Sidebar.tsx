@@ -7,7 +7,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, LayoutGrid, Search, X } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { Avatar } from "@/components/Avatar";
-import { Wordmark } from "@/components/Wordmark";
 import { LinkPending } from "@/components/layout/LinkPending";
 import { ROLE_LABELS, homePathForRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -68,7 +67,7 @@ function NavLink({ item, collapsed, active, badge, onHint }: NavLinkProps) {
                 collapsed ? "mx-auto w-11 justify-center" : "px-3",
                 active
                     ? "bg-blue-600 font-semibold text-white shadow-sm"
-                    : "font-medium text-sidebar-foreground/80 hover:bg-white/[0.06] hover:text-sidebar-foreground",
+                    : "font-medium text-sidebar-foreground/90 hover:bg-white/[0.06] hover:text-sidebar-foreground",
             )}
         >
             {/* Accent bar on the page you're on */}
@@ -189,8 +188,8 @@ export function Sidebar({ collapsed = false, setCollapsed }: SidebarProps) {
                         <SchoolMark logo={schoolLogo} name={schoolName ?? ""} size={collapsed ? 40 : 42} />
                         {!collapsed && (
                             <span className="min-w-0">
-                                <span className="line-clamp-2 font-display text-sm leading-tight font-bold">{schoolName || <Wordmark />}</span>
-                                {roleLabel && <span className="mt-0.5 block truncate text-[11px] text-sidebar-foreground/55">{roleLabel} workspace</span>}
+                                <span className="line-clamp-2 text-2xl leading-tight font-bold tracking-tight text-white">Skul<span className="text-emerald-300">base</span></span>
+                                <span className="mt-0.5 block truncate text-xs text-sidebar-foreground/80">{schoolName || roleLabel}</span>
                             </span>
                         )}
                     </Link>
@@ -225,7 +224,7 @@ export function Sidebar({ collapsed = false, setCollapsed }: SidebarProps) {
                             <input
                                 ref={searchRef}
                                 type="text"
-                                placeholder="Search menu"
+                                placeholder="Find a page"
                                 aria-label="Search menu"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -237,7 +236,7 @@ export function Sidebar({ collapsed = false, setCollapsed }: SidebarProps) {
                                     <X className="size-3.5" aria-hidden />
                                 </button>
                             ) : (
-                                <kbd className="rounded-md border border-sidebar-border px-1.5 font-sans text-[10px] text-sidebar-foreground/50" aria-hidden>/</kbd>
+                                <kbd className="rounded-md border border-sidebar-border px-1.5 font-sans text-[10px] text-sidebar-foreground/75" aria-hidden>/</kbd>
                             )}
                         </div>
                     )}

@@ -10,7 +10,7 @@ import { useOpenExams } from '@/lib/useSchoolData';
 import { errorMessage, formatDate, fullName, pluralize, scoreColor } from '@/lib/format';
 import { radius, spacing, fonts, makeStyles, useTheme } from '@/lib/theme';
 import {
-    Badge, Button, ButtonRow, Card, ChipSelect, EmptyState, ErrorBanner, LoadingView, Notice, SearchField, TextField,
+    Badge, Button, ButtonRow, ProgressBar, Card, ChipSelect, EmptyState, ErrorBanner, LoadingView, Notice, SearchField, TextField,
 } from '@/components/ui';
 import { PaperSetup } from './PaperSetup';
 import { MarkHistory } from './MarkHistory';
@@ -317,18 +317,15 @@ export function MarkEntry({ exam, structure }: { exam: ExamSlot; structure: Acad
     return (
         <View>
             <Card style={{ marginBottom: spacing.md }}>
-                <Text style={styles.title}>{exam.subject_name}</Text>
+                <Text style={styles.title}>{exam.subject_name} · {exam.grade_stream_name ?? exam.grade_name}</Text>
                 {/* The exam itself, so nobody types Mid-Term marks into End-Term. */}
                 <View style={{ alignSelf: 'flex-start', marginTop: 4 }}>
                     <Badge label={`${examTypeName(exam.exam_type)}${exam.exam_type === openType ? ' · open now' : ''}`} variant="info" />
                 </View>
                 <Text style={styles.sub}>
-                    {exam.name} · {exam.grade_stream_name ?? exam.grade_name} · out of {scheme ? `${papers.map((p) => `${p.component_code}/${p.max_score}`).join(' + ')}` : exam.max_score}
+                    {exam.name} · Out of {scheme ? `${papers.map((p) => `${p.component_code}/${p.max_score}`).join(' + ')}` : exam.max_score}
                 </Text>
-                <Text style={styles.sub}>
-                    {markedCount} of {pluralize(roster.length, 'learner')} marked
-                    {exam.status === 'APPROVED' ? ' · released — changes show to students immediately' : ''}
-                </Text>
+                {exam.status === 'APPROVED' ? <Text style={[styles.sub, { color: colors.warning }]}>Released · changes show to students immediately</Text> : null}
                 <ButtonRow>
                     <Button size="sm" variant="secondary" label={scheme ? 'Edit papers' : 'Set up papers (P1/P2…)'} onPress={() => setEditingPapers((v) => !v)} />
                 </ButtonRow>
@@ -368,6 +365,12 @@ export function MarkEntry({ exam, structure }: { exam: ExamSlot; structure: Acad
                 <EmptyState title="No learners to mark" description="No students in this class take this subject yet." />
             ) : (
                 <View style={styles.list}>
+                    <View style={{ padding: spacing.md, gap: spacing.sm }}>
+                        <Text style={styles.title}>Mark sheet</Text>
+                        <Text style={styles.sub}>{markedCount} of {pluralize(roster.length, 'learner')} marked · {pendingIds.length} unsaved</Text>
+                        <ProgressBar value={100 * markedCount / roster.length} color={colors.success} />
+                    </View>
+                    {visible.length === 0 ? <Text style={{ padding: spacing.md, color: colors.muted }}>No learners match these filters.</Text> : null}
                     {visible.map((s) => {
                         const e = current(s.id);
                         const pct = percentFor(e);
@@ -378,8 +381,8 @@ export function MarkEntry({ exam, structure }: { exam: ExamSlot; structure: Acad
                         return (
                             <View key={s.id} style={[styles.row, isDirty && styles.rowDirty]}>
                                 <View style={styles.rowMain}>
-                                    <Pressable style={{ flex: 1, minWidth: 0 }} onPress={() => setExpanded(open ? null : s.id)}>
-                                        <Text style={styles.name} numberOfLines={1}>
+                                    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ flex: 1, minWidth: 0 }} onPress={() => setExpanded(open ? null : s.id)}>
+                                        <Text style={styles.name} numberOfLines={2}>
                                             {s.users?.first_name} {s.users?.last_name}
                                         </Text>
                                         <Text style={styles.adm}>
@@ -401,7 +404,7 @@ export function MarkEntry({ exam, structure }: { exam: ExamSlot; structure: Acad
                                             placeholder={`/${exam.max_score}`}
                                             placeholderTextColor={colors.placeholder}
                                             style={[styles.scoreInput, err ? { borderColor: colors.danger } : null]}
-                                            accessibilityLabel={`Score for ${s.users?.first_name}`}
+                                            accessibilityLabel={`Score for ${fullName(s.users)} out of ${exam.max_score}`}
                                         />
                                     )}
                                     <View style={styles.gradeBox}>
@@ -490,15 +493,15 @@ export function MarkEntry({ exam, structure }: { exam: ExamSlot; structure: Acad
 }
 
 const useStyles = makeStyles((colors) => ({
-    title: { fontSize: 17, fontFamily: fonts.display, color: colors.foreground },
+    title: { fontSize: 19, fontFamily: fonts.display, color: colors.foreground },
     sub: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted, marginTop: 2 },
-    list: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.card },
+    list: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.xxl, overflow: 'hidden', backgroundColor: colors.card },
     row: { padding: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
     rowDirty: { backgroundColor: colors.infoBg },
     rowMain: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     name: { fontSize: 14, fontFamily: fonts.bold, color: colors.foreground },
     adm: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted, marginTop: 2 },
-    scoreInput: { width: 72, minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, textAlign: 'center', fontSize: 16, fontFamily: fonts.bold, color: colors.foreground, backgroundColor: colors.card },
+    scoreInput: { width: 72, minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, textAlign: 'center', fontSize: 16, fontFamily: fonts.bold, color: colors.foreground, backgroundColor: colors.card },
     gradeBox: { width: 48, alignItems: 'center' },
     grade: { fontSize: 15, fontFamily: fonts.display },
     pct: { fontFamily: fonts.regular, fontSize: 10, color: colors.muted },
