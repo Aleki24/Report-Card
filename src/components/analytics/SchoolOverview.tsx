@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, BarChart3, ChevronRight, ClipboardList, School, Users } from 'lucide-react';
+import { AlertTriangle, BarChart3, ChevronRight, ClipboardList, Users } from 'lucide-react';
 import { shortCurriculumLabel } from '@/lib/curriculum-labels';
 import { cn } from '@/lib/utils';
 import { StatTile } from '@/components/ui/StatTile';
@@ -144,11 +144,21 @@ export default function SchoolOverview({ yearId, termId, onSelectClass, onShowWh
     }
 
     const { summary } = data;
+    const coverage = Math.round(100 * summary.classes_with_marks / summary.classes_total);
 
     return (
         <div className="space-y-5">
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                <StatTile icon={School} hue="amber" label="Classes" value={summary.classes_with_marks} hint={`of ${summary.classes_total} with marks`} />
+            <section className="flex flex-wrap items-center gap-6 rounded-3xl bg-linear-to-br from-blue-950 via-blue-900 to-blue-700 p-6 text-white">
+                <div className="grid size-24 place-items-center rounded-full" style={{ background: `conic-gradient(#5eead4 ${coverage}%, #ffffff30 0)` }}>
+                    <strong className="grid size-20 place-items-center rounded-full bg-blue-950 text-xl">{coverage}%</strong>
+                </div>
+                <div>
+                    <p className="text-sm text-blue-100">{period}</p>
+                    <h2 className="my-1 text-2xl font-bold tracking-tight text-white">{summary.classes_with_marks} of {summary.classes_total} classes have marks</h2>
+                    <p className="text-sm text-blue-100">School pass mark {summary.pass_mark}%</p>
+                </div>
+            </section>
+            <div className="grid gap-3 sm:grid-cols-3">
                 <StatTile icon={Users} hue="orange" label="Learners" value={summary.learners.toLocaleString()} hint="enrolled" />
                 <StatTile icon={BarChart3} hue="sky" label="Marks" value={summary.mark_count.toLocaleString()} hint={period} />
                 <StatTile
@@ -162,7 +172,8 @@ export default function SchoolOverview({ yearId, termId, onSelectClass, onShowWh
 
             <section className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
                 <div className="flex flex-col gap-1 border-b border-border/70 p-4 sm:p-5">
-                    <h2 className="font-semibold">Classes, weakest first</h2>
+                    <h2 className="font-semibold">Classes by pass rate</h2>
+                    <p className="text-sm text-muted-foreground">Lowest first. Select a class to see exam averages, subjects and learner results.</p>
                 </div>
 
                 <ul className="divide-y divide-border/60">

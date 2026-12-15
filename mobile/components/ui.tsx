@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { BillingBanner } from './BillingBanner';
 import {
+    useWindowDimensions,
     ActivityIndicator,
     Image,
     Pressable,
@@ -107,9 +108,8 @@ export function Screen({
  * gradient tile in the section's colour, the section name above the title.
  * Taken from the route, so screens need not pass them.
  */
-export function ScreenHeader({ title, action, icon, hue, eyebrow }: {
+export function ScreenHeader({ title, description, action, icon, hue, eyebrow }: {
     title: string;
-    /** What the screen is for: not shown (people learn by doing; the guide is in Help). */
     description?: string;
     action?: React.ReactNode;
     icon?: LucideIcon;
@@ -137,6 +137,7 @@ export function ScreenHeader({ title, action, icon, hue, eyebrow }: {
                 </View>
                 {action}
             </View>
+            {description ? <Text style={[styles.headerDesc, Icon && styles.headerDescIndent]}>{description}</Text> : null}
             {/* An unpaid Skulbase subscription, under every screen's title. */}
             <BillingBanner />
         </View>
@@ -589,6 +590,10 @@ export function ChipSelect<T extends string>({
 /** Tabs within a screen (e.g. Marks / Results / Publish). */
 export function SegmentedTabs<T extends string>({ tabs, value, onChange }: { tabs: readonly ChipOption<T>[]; value: T; onChange: (v: T) => void }) {
     const styles = useStyles();
+    const { width, fontScale } = useWindowDimensions();
+    if (tabs.some(t => (t.label.length * 8 * fontScale + 20) * tabs.length > width - 48)) {
+        return <ScrollTabs tabs={tabs} value={value} onChange={onChange} />;
+    }
     return (
         <View style={styles.segmented}>
             {tabs.map((t) => {
@@ -773,11 +778,11 @@ const useStyles = makeStyles((colors) => ({
     searchBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 46, paddingHorizontal: spacing.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, marginBottom: spacing.md },
     searchInput: { flex: 1, fontFamily: fonts.regular, fontSize: 14, color: colors.foreground, paddingVertical: 8 },
     toggleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
-    segmented: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radius.xl, backgroundColor: colors.mutedBg, borderWidth: 1, borderColor: colors.border, marginBottom: spacing.lg },
-    segment: { flex: 1, minHeight: 38, paddingHorizontal: 4, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
-    segmentActive: { backgroundColor: colors.card, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+    segmented: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radius.xl, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, marginBottom: spacing.lg },
+    segment: { flex: 1, minHeight: 44, paddingHorizontal: 4, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
+    segmentActive: { backgroundColor: colors.primary, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
     segmentText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.muted },
-    segmentTextActive: { color: colors.foreground, fontFamily: fonts.bold },
+    segmentTextActive: { color: colors.white, fontFamily: fonts.bold },
     // A column, so the scroller takes the track's full width (a row would shrink it to nothing).
     scrollTrack: { flexDirection: 'column', paddingHorizontal: 0 },
     scrollTabRow: { gap: 4, paddingHorizontal: 4 },

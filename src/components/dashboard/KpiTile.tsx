@@ -19,18 +19,18 @@ interface KpiTileProps {
   href: string;
   /** Tint the icon chip with the destructive color to flag an alert metric. */
   alert?: boolean;
-  /** Render as a bold color card instead of the neutral surface, for a scannable overview grid. */
+  /** Use a coloured icon on a neutral surface. */
   tone?: Tone;
   /** Colour of the icon chip on a neutral tile (ignored with `tone`). */
   hue?: Hue;
 }
 
 const TONE_BG: Record<Tone, string> = {
-  blue: 'bg-blue-600',
-  green: 'bg-green-600',
-  purple: 'bg-violet-500',
-  amber: 'bg-amber-500',
-  red: 'bg-red-600',
+  blue: 'bg-blue-100 text-blue-700',
+  green: 'bg-green-100 text-green-700',
+  purple: 'bg-violet-100 text-violet-700',
+  amber: 'bg-amber-100 text-amber-700',
+  red: 'bg-red-100 text-red-700',
 };
 
 export default function KpiTile({ title, value, icon, href, alert = false, tone, hue }: KpiTileProps) {
@@ -39,22 +39,22 @@ export default function KpiTile({ title, value, icon, href, alert = false, tone,
       <div
         className={cn(
           'flex h-full flex-col rounded-2xl p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-4',
-          tone ? TONE_BG[tone] : 'border border-border/60 bg-card/90 hover:border-primary/50'
+          'border border-border/60 bg-card/90 hover:border-primary/50'
         )}
       >
         <div className="flex items-start justify-between">
           <div
             className={cn(
               'flex h-8 w-8 items-center justify-center rounded-lg sm:h-9 sm:w-9',
-              tone ? 'bg-white/20 text-white' : alert ? 'bg-destructive/15 text-destructive' : hue ? TONES[hue].tile : 'bg-primary/12 text-primary'
+              tone ? TONE_BG[tone] : alert ? 'bg-destructive/15 text-destructive' : hue ? TONES[hue].tile : 'bg-primary/12 text-primary'
             )}
           >
             {icon}
           </div>
-          <ArrowUpRight size={14} className={cn('opacity-0 transition-opacity duration-200 group-hover:opacity-100', tone ? 'text-white/70' : 'text-muted-foreground')} />
+          <ArrowUpRight size={14} className={cn('opacity-0 transition-opacity duration-200 group-hover:opacity-100', 'text-muted-foreground')} />
         </div>
-        <div className={cn('mt-3 text-xl font-bold leading-none tracking-tight sm:text-2xl', tone ? 'text-white' : 'text-foreground')}>{value}</div>
-        <div className={cn('mt-1.5 truncate text-[11px] font-medium sm:text-xs', tone ? 'text-white/80' : 'text-muted-foreground')}>{title}</div>
+        <div className={cn('mt-3 text-xl font-bold leading-none tracking-tight sm:text-2xl', 'text-foreground')}>{value}</div>
+        <div className={cn('mt-1.5 text-xs font-medium sm:text-xs', 'text-muted-foreground')}>{title}</div>
       </div>
     </Link>
   );

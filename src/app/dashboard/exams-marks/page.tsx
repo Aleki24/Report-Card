@@ -5,9 +5,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
 import { isRoleIn } from '@/lib/roles';
 import { PenTool, Trophy, Send } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { PageTabs } from '@/components/ui/PageTabs';
 import PageHeader from '@/components/dashboard/PageHeader';
-import { TAB_TONES } from '@/components/exams-marks/examTheme';
 import { ContentSkeleton } from '@/components/dashboard/LoadingSkeleton';
 import { MarksSetupTab } from '@/components/exams-marks/MarksSetupTab';
 import { ExamResultsTab } from '@/components/exams-marks/ExamResultsTab';
@@ -51,9 +50,9 @@ function ExamsMarksPageInner() {
   };
 
   const tabs = [
-    { id: 'setup' as const, label: 'Enter & Correct Marks', icon: <PenTool size={15} aria-hidden />, roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER'] as const },
-    { id: 'results' as const, label: 'Results & Reports', icon: <Trophy size={15} aria-hidden />, roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER'] as const },
-    { id: 'publish' as const, label: 'Release Results', icon: <Send size={15} aria-hidden />, roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER'] as const },
+    { id: 'setup' as const, label: 'Enter & Correct Marks', icon: PenTool, hue: 'blue' as const, roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER'] as const },
+    { id: 'results' as const, label: 'Results & Reports', icon: Trophy, hue: 'blue' as const, roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER'] as const },
+    { id: 'publish' as const, label: 'Release Results', icon: Send, hue: 'blue' as const, roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER'] as const },
   ].filter(t => isRoleIn(role, t.roles));
 
   // Derive the active tab in render so a role that can't see the current tab
@@ -70,31 +69,13 @@ function ExamsMarksPageInner() {
         description="Enter or correct marks, review results, and release them to learners."
       />
 
-      <div role="tablist" aria-label="Exams & Marks" className="mb-6 flex gap-1 overflow-x-auto rounded-2xl border border-border/70 bg-muted/50 p-1 [scrollbar-width:none] sm:w-fit">
-        {tabs.map(t => {
-          const active = activeTab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => selectTab(t.id)}
-              className={cn(
-                'flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3.5',
-                active ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              <span className={cn('flex size-7 items-center justify-center rounded-lg transition-colors', active ? TAB_TONES[t.id].tile : 'bg-transparent')}>{t.icon}</span>
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
+      <PageTabs tabs={tabs} active={activeTab} onSelect={selectTab} label="Exams & Marks" idPrefix="exams" />
+      <div role="tabpanel" id="exams-panel" aria-labelledby={`exams-tab-${activeTab}`}>
 
       {activeTab === 'setup' && <MarksSetupTab />}
       {activeTab === 'results' && <ExamResultsTab />}
       {activeTab === 'publish' && <PublishResultsView />}
+      </div>
     </div>
   );
 }

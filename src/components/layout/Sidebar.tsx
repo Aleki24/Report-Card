@@ -67,13 +67,13 @@ function NavLink({ item, collapsed, active, badge, onHint }: NavLinkProps) {
                 "group relative flex h-10 items-center gap-3 rounded-xl text-sm no-underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
                 collapsed ? "mx-auto w-11 justify-center" : "px-3",
                 active
-                    ? "bg-white/[0.12] font-semibold text-sidebar-foreground"
-                    : "font-medium text-sidebar-foreground/65 hover:bg-white/[0.06] hover:text-sidebar-foreground",
+                    ? "bg-blue-600 font-semibold text-white shadow-sm"
+                    : "font-medium text-sidebar-foreground/80 hover:bg-white/[0.06] hover:text-sidebar-foreground",
             )}
         >
             {/* Accent bar on the page you're on */}
             {active && <span aria-hidden className="absolute top-2 bottom-2 -left-3 w-1 rounded-full bg-sidebar-ring" />}
-            <span className={cn("relative flex size-5 shrink-0 items-center justify-center", active ? "text-sidebar-ring" : "")}>
+            <span className={cn("relative flex size-5 shrink-0 items-center justify-center", active ? "text-white" : "")}>
                 {item.icon}
                 {!!badge && collapsed && <span className="absolute -top-1 -right-1 size-2 rounded-full bg-destructive ring-2 ring-sidebar" />}
             </span>
@@ -323,7 +323,7 @@ export function Sidebar({ collapsed = false, setCollapsed }: SidebarProps) {
             {/* ── Phone bottom bar ─────────────────────────────── */}
             <nav
                 aria-label="Main"
-                className="fixed inset-x-0 bottom-0 z-50 flex h-[calc(64px+env(safe-area-inset-bottom))] items-stretch border-t border-border/70 bg-[var(--color-surface)]/95 px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur-md min-[768px]:hidden"
+                className="fixed inset-x-2 bottom-[calc(8px+env(safe-area-inset-bottom))] z-50 mx-auto flex h-[62px] max-w-lg items-stretch rounded-full border border-border/80 bg-card/95 px-2 shadow-[0_6px_24px_rgba(15,35,75,0.18)] backdrop-blur-md min-[768px]:hidden"
             >
                 {mobileNav.primary.map((item) => (
                     <BottomTab key={item.href} href={item.href} label={item.shortLabel ?? item.label} fullLabel={item.label} icon={item.icon} active={routeMatches(pathname, item.href)} badge={badges[item.href]} />
@@ -374,7 +374,7 @@ function BottomTab({ label, fullLabel, icon, active, href, badge, onClick, expan
     const body = (
         <>
             <span className={cn(
-                "relative flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200",
+                "relative flex h-8 w-full max-w-14 items-center justify-center rounded-full transition-colors duration-200",
                 active ? "bg-primary/15 text-primary" : "text-muted-foreground",
             )}>
                 {icon}

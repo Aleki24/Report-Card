@@ -1,6 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
 import { FileText, Settings, Users } from 'lucide-react';
-import { Section, SectionHeader } from './ui/Section';
+import Image from 'next/image';
+import Link from 'next/link';
+import { PRICE_PER_TERM, formatKes } from '@/lib/pricing';
 
 type Step = {
   icon: LucideIcon;
@@ -35,37 +37,27 @@ const STEPS: Step[] = [
 
 export default function WorkflowSection() {
   return (
-    <Section id="how-it-works">
-      <SectionHeader
-        eyebrow="How it works"
-        title="Up and running"
-        highlight="in three steps."
-        description="No installation, no training week. If your staff can use a smartphone, they can use Skulbase."
-      />
-
-      <div className="relative">
-        {/* Connector running behind the step badges on wide screens */}
-        <span aria-hidden className="absolute top-12 right-[16%] left-[16%] hidden h-px bg-gradient-to-r from-primary/0 via-primary/40 to-primary/0 md:block" />
-
-        <ol className="relative grid gap-4 md:grid-cols-3 md:gap-6">
-          {STEPS.map(({ icon: Icon, title, duration, description }, idx) => (
-            <li
-              key={title}
-              className="relative flex flex-col items-center gap-4 rounded-2xl border border-border bg-card p-6 text-center transition-shadow duration-300 hover:shadow-lg md:p-8"
-            >
-              <span className="relative flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/25">
-                <Icon className="size-5" aria-hidden />
-                <span className="absolute -top-2 -right-2 flex size-6 items-center justify-center rounded-full border border-border bg-card font-mono text-xs font-semibold text-foreground">
-                  {idx + 1}
-                </span>
-              </span>
-              <span className="text-xs font-semibold tracking-widest text-primary uppercase">{duration}</span>
-              <h3 className="font-heading text-lg font-bold tracking-tight text-foreground">{title}</h3>
-              <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
-            </li>
-          ))}
-        </ol>
+    <section id="how-it-works" className="mx-auto max-w-7xl scroll-mt-20 px-6 py-16 lg:px-12">
+      <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-20">
+        <Image src="/classroom.webp" alt="Teacher working with learners at a laptop" width={900} height={900} sizes="(min-width: 1024px) 530px, 90vw" className="max-h-[520px] rounded-3xl object-cover" />
+        <div>
+          <p className="text-sm font-bold tracking-widest text-primary uppercase">Getting started</p>
+          <h2 className="mt-3 text-4xl font-bold tracking-tight">Ready for your next term in three steps.</h2>
+          <ol className="mt-8 space-y-6">
+            {STEPS.map((step, index) => (
+              <li key={step.title} className="flex gap-4">
+                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 font-bold text-primary">0{index + 1}</span>
+                <div><h3 className="text-lg font-bold">{step.title}</h3><p className="mt-1 leading-relaxed text-muted-foreground">{step.description}</p></div>
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
-    </Section>
+      <div className="mt-16 flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-linear-to-r from-blue-950 to-blue-700 p-8 text-white md:p-12">
+        <div><h2 className="text-3xl font-bold text-white">One school. One price.</h2><p className="mt-2 text-blue-100">Every module included.</p></div>
+        <p><strong className="text-3xl">{formatKes(PRICE_PER_TERM)}</strong> per term</p>
+        <Link href="/pricing" className="rounded-xl bg-white px-6 py-3 font-bold text-blue-800 hover:bg-blue-50">See pricing details</Link>
+      </div>
+    </section>
   );
 }

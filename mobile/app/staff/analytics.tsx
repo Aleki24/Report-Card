@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router as nav, useLocalSearchParams } from 'expo-router';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { withQuery } from '@/lib/api';
@@ -61,17 +61,22 @@ function SchoolOverview({ onSelect }: { onSelect: (id: string) => void }) {
     const s = data.summary;
     return (
         <>
+            <Card style={{ backgroundColor: '#113c91', marginBottom: spacing.md }}>
+                <Text style={{ fontFamily: fonts.bold, color: '#bfdbfe' }}>Classes with marks</Text>
+                <Text style={{ fontFamily: fonts.bold, fontSize: 30, color: '#fff', marginVertical: 8 }}>{s.classes_with_marks} of {s.classes_total}</Text>
+                <ProgressBar value={s.classes_total ? 100 * s.classes_with_marks / s.classes_total : 0} color="#34d399" />
+                <Text style={{ color: '#fff', marginTop: 12 }}>School pass mark {s.pass_mark}%</Text>
+            </Card>
             <StatGrid>
-                <StatTile label="Classes with marks" value={`${s.classes_with_marks} / ${s.classes_total}`} />
                 <StatTile label="Learners" value={s.learners.toLocaleString()} />
                 <StatTile label="Marks" value={s.mark_count.toLocaleString()} sub={data.academic_year ?? undefined} />
                 <StatTile label="Exams awaiting marks" value={s.exams_awaiting_marks} tone={s.exams_awaiting_marks > 0 ? colors.warning : undefined} />
             </StatGrid>
-            <SectionLabel>Classes, weakest first</SectionLabel>
+            <SectionLabel>Classes by pass rate · lowest first</SectionLabel>
             <Card>
                 <ClassPerformanceList
                     classes={data.classes.map((c) => ({ id: c.id, name: c.name, levelCode: c.level_code, students: c.students, markCount: c.mark_count, mean: c.mean, passRate: c.pass_rate }))}
-                    passMark={50}
+                    passMark={s.pass_mark}
                     onSelect={onSelect}
                     preview={12}
                 />
@@ -104,18 +109,23 @@ function ClassView({ streamId }: { streamId: string }) {
     if (!data) return null;
 
     const examTypes = [...new Set(data.series.filter((s) => s.term_id === data.scope.term_id).map((s) => s.exam_type))];
+    const sittings = data.series.filter(p => p.mark_count > 0 && p.term_id === data.scope.term_id);
+    const selectExam = (type: string) => {
+        setShowAll(false);
+        setExamType(type || null);
+    };
     const merit = showAll ? data.merit : data.merit.slice(0, MERIT_PREVIEW);
 
     return (
         <>
             <FilterGrid>
-                {data.terms.length > 1 ? <ChipSelect label="Term" options={data.terms.map((t) => ({ value: t.id, label: t.name }))} value={data.scope.term_id} onChange={setTermId} /> : null}
+                {data.terms.length > 1 ? <ChipSelect label="Term" options={data.terms.map((t) => ({ value: t.id, label: t.name }))} value={data.scope.term_id} onChange={(id) => { setTermId(id); selectExam(''); }} /> : null}
                 {examTypes.length > 0 ? (
                     <ChipSelect
                         label="Sitting"
                         options={[{ value: '', label: 'Whole term' }, ...examTypes.map((t) => ({ value: t, label: examTypeLabel(t) }))]}
                         value={examType ?? ''}
-                        onChange={(v) => setExamType(v || null)}
+                        onChange={selectExam}
                     />
                 ) : null}
             </FilterGrid>
@@ -126,11 +136,35 @@ function ClassView({ streamId }: { streamId: string }) {
                 <>
                     <StatGrid>
                         <StatTile label="Mean" value={formatPercent(data.summary.mean_percentage, 1)} tone={scoreColor(colors, data.summary.mean_percentage)} />
-                        <StatTile label="Pass rate" value={`${data.summary.pass_rate}%`} tone={toneColorFor(colors, passRateTone(data.summary.pass_rate))} />
+                        <StatTile label="Pass rate" sub={`At or above ${data.summary.pass_mark}%`} value={`${data.summary.pass_rate}%`} tone={toneColorFor(colors, passRateTone(data.summary.pass_rate))} />
                         <StatTile label="Learners" value={data.summary.student_count} />
                         <StatTile label="Subjects" value={data.summary.subject_count} />
                     </StatGrid>
 
+                    {sittings.length > 1 ? (
+                        <>
+                            <SectionLabel>Class average by exam</SectionLabel>
+                            <Text style={{ color: colors.muted, marginBottom: spacing.sm }}>Tap an exam to view its results.</Text>
+                            <Card>
+                                {sittings.map((p) => (
+                                    <Pressable
+                                        key={`${p.term_id}-${p.exam_type}`}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`${p.label}, average ${p.mean_percentage}%, show results`}
+                                        accessibilityState={{ selected: examType === p.exam_type }}
+                                        onPress={() => selectExam(p.exam_type)}
+                                        style={[styles.trendRow, examType === p.exam_type && { backgroundColor: colors.primarySoft }]}
+                                    >
+                                        <Text style={styles.trendLabel}>{p.label}</Text>
+                                        <View style={{ flex: 1 }}>
+                                            <ProgressBar value={p.mean_percentage} color={colors.primary} />
+                                        </View>
+                                        <Text style={styles.trendValue}>{formatPercent(p.mean_percentage, 1)}</Text>
+                                    </Pressable>
+                                ))}
+                            </Card>
+                        </>
+                    ) : null}
                     <SectionLabel>Subjects, best first</SectionLabel>
                     <ListCard>
                         {subjects.map((s) => (
@@ -167,22 +201,7 @@ function ClassView({ streamId }: { streamId: string }) {
                         </View>
                     ) : null}
 
-                    {data.series.length > 1 ? (
-                        <>
-                            <SectionLabel>Trend across sittings</SectionLabel>
-                            <Card>
-                                {data.series.map((p) => (
-                                    <View key={`${p.term_id}-${p.exam_type}`} style={styles.trendRow}>
-                                        <Text style={styles.trendLabel} numberOfLines={1}>{p.label}</Text>
-                                        <View style={{ flex: 1 }}>
-                                            <ProgressBar value={p.mean_percentage} color={scoreColor(colors, p.mean_percentage)} />
-                                        </View>
-                                        <Text style={styles.trendValue}>{formatPercent(p.mean_percentage, 1)}</Text>
-                                    </View>
-                                ))}
-                            </Card>
-                        </>
-                    ) : null}
+
                 </>
             )}
         </>
@@ -196,7 +215,7 @@ const useStyles = makeStyles((colors) => ({
     rate: { fontSize: 14, fontFamily: fonts.display },
     meta: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted },
     rank: { width: 28, textAlign: 'center', fontSize: 14, fontFamily: fonts.display, color: colors.muted },
-    trendRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6 },
-    trendLabel: { width: 110, fontSize: 12, fontFamily: fonts.semibold, color: colors.foreground },
+    trendRow: { minHeight: 44, borderRadius: 10, paddingHorizontal: 6, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6 },
+    trendLabel: { width: '36%', fontSize: 12, fontFamily: fonts.semibold, color: colors.foreground },
     trendValue: { width: 52, textAlign: 'right', fontSize: 12, fontFamily: fonts.bold, color: colors.foreground },
 }));

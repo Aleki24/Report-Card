@@ -541,6 +541,7 @@ export interface AnalyticsOverview {
         unmarked: number;
     }[];
     summary: {
+        pass_mark: number;
         classes_with_marks: number;
         classes_total: number;
         learners: number;
@@ -554,7 +555,7 @@ export interface ClassAnalytics {
     class: { id: string; full_name: string; grade_name: string | null; level_code: string | null; level_name: string | null };
     scope: { term_id: string | null; term_name: string | null; exam_type: string | null };
     terms: { id: string; name: string; is_current: boolean }[];
-    summary: { mean_percentage: number; pass_rate: number; student_count: number; subject_count: number; mark_count: number };
+    summary: { pass_mark: number; mean_percentage: number; pass_rate: number; student_count: number; subject_count: number; mark_count: number };
     subjects: {
         subject_id: string;
         subject_name: string;

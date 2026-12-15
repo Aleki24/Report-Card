@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useMemo, useState } from 'react';
 import { Text, TextInput, View, useWindowDimensions, type ColorValue } from 'react-native';
 import { Redirect, useRouter, type Href } from 'expo-router';
@@ -33,6 +34,8 @@ export function RoleGroup({ roles, children }: { roles: readonly UserRole[]; chi
  */
 export function useTabScreenOptions() {
     const { colors } = useTheme();
+    const { bottom } = useSafeAreaInsets();
+    const { fontScale } = useWindowDimensions();
     return useMemo(() => ({
     animation: 'shift' as const,
     // Each screen draws its own heading (ScreenHeader, the dashboard greeting, a detail's name),
@@ -43,11 +46,24 @@ export function useTabScreenOptions() {
     tabBarActiveTintColor: colors.primary,
     tabBarInactiveTintColor: colors.muted,
     tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 11 },
-    tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
+    tabBarHideOnKeyboard: true,
+    tabBarLabelPosition: 'below-icon' as const,
+    tabBarActiveBackgroundColor: colors.primarySoft,
+    tabBarItemStyle: { borderRadius: 30, overflow: 'hidden' as const },
+    // Keep the dock in layout so the last action on each screen remains reachable.
+    tabBarStyle: {
+        marginHorizontal: 12, marginBottom: Math.max(bottom, 10), marginTop: 6,
+        height: 64 + Math.max(0, fontScale - 1) * 14,
+        paddingHorizontal: 6, paddingTop: 6, paddingBottom: 6,
+        borderRadius: 36, borderWidth: 1, borderColor: colors.border,
+        backgroundColor: colors.card, shadowColor: '#132a52',
+        shadowOffset: { width: 0, height: 5 }, shadowRadius: 12,
+        shadowOpacity: 0.17, elevation: 9,
+    },
     headerStyle: { backgroundColor: colors.card },
     headerTitleStyle: { color: colors.foreground, fontFamily: fonts.display, fontSize: 20 },
     headerShadowVisible: false,
-    }), [colors]);
+    }), [colors, bottom, fontScale]);
 }
 
 export interface MoreItem {

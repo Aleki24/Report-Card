@@ -63,16 +63,16 @@ export function PageTabs<Id extends string>({ tabs, active, onSelect, label, idP
 
   const onKeyDown = (e: React.KeyboardEvent, index: number) => {
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
+    if (!step && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
-    const next = (index + step + tabs.length) % tabs.length;
+    const next = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (index + step + tabs.length) % tabs.length;
     refs.current[next]?.focus();
     onSelect(tabs[next].id);
   };
 
   return (
-    <div className={cn('-mx-4 mb-6 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden', className)}>
-      <div role="tablist" aria-label={label} className="inline-flex min-w-max gap-1 rounded-2xl border border-border/70 bg-muted/40 p-1">
+    <div className={cn('mb-6 max-w-full overflow-x-auto overscroll-x-contain rounded-2xl border border-border bg-card p-1.5 shadow-sm [scrollbar-width:thin] sm:w-fit', className)}>
+      <div role="tablist" aria-label={label} className="flex min-w-max gap-1">
         {tabs.map((t, i) => {
           const selected = active === t.id;
           return (
@@ -88,11 +88,11 @@ export function PageTabs<Id extends string>({ tabs, active, onSelect, label, idP
               onClick={() => onSelect(t.id)}
               onKeyDown={e => onKeyDown(e, i)}
               className={cn(
-                'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-medium whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4',
-                selected ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground',
+                'flex min-h-11 flex-1 justify-center sm:flex-none items-center gap-2 rounded-xl px-3 text-sm font-medium whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4',
+                selected ? 'bg-primary font-semibold text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
-              <span className={cn('flex size-6 items-center justify-center rounded-lg transition-colors', selected && TONES[t.hue].tile)} aria-hidden>
+              <span className={cn('flex size-6 items-center justify-center rounded-lg transition-colors', !selected && TONES[t.hue].tile)} aria-hidden>
                 <t.icon className="size-4" />
               </span>
               {t.shortLabel ? (
@@ -102,7 +102,7 @@ export function PageTabs<Id extends string>({ tabs, active, onSelect, label, idP
                 </>
               ) : t.label}
               {t.badge !== undefined && t.badge > 0 && (
-                <span className={cn('rounded-full px-1.5 text-[11px] font-semibold tabular-nums', selected ? TONES[t.hue].tile : 'bg-muted text-muted-foreground')}>{t.badge}</span>
+                <span className={cn('rounded-full px-1.5 text-[11px] font-semibold tabular-nums', selected ? "bg-white/20" : 'bg-muted text-muted-foreground')}>{t.badge}</span>
               )}
             </button>
           );

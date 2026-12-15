@@ -172,6 +172,7 @@ export default function ClassAnalytics({ streamId, termId, periodLabel }: ClassA
 
     // The exam the figures are for, as the server resolved "latest".
     const examType = data.scope.exam_type;
+    const sittings = data.series.filter(s => s.mark_count > 0);
     const examLabel = data.series.find(s => s.exam_type === examType)?.label ?? null;
     const curriculum = shortCurriculumLabel(data.class.level_code, data.class.level_name);
     const incompleteCount = data.merit.filter(m => m.incomplete).length;
@@ -197,10 +198,10 @@ export default function ClassAnalytics({ streamId, termId, periodLabel }: ClassA
                             onClick={() => setExamChoice(null)}
                             aria-pressed={examType === null}
                             className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                                examType === null ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                                examType === null ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
                             }`}
                         >
-                            All
+                            All exams
                         </button>
                         {data.series.map(s => (
                             <button
@@ -208,7 +209,7 @@ export default function ClassAnalytics({ streamId, termId, periodLabel }: ClassA
                                 onClick={() => setExamChoice(s.exam_type)}
                                 aria-pressed={examType === s.exam_type}
                                 className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                                    examType === s.exam_type ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                                    examType === s.exam_type ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
                                 }`}
                             >
                                 {s.label}
@@ -224,6 +225,30 @@ export default function ClassAnalytics({ streamId, termId, periodLabel }: ClassA
                 <StatTile icon={Users} hue="orange" label="Learners" value={data.summary.student_count} hint="with marks" />
                 <StatTile icon={BookOpen} hue="emerald" label="Subjects" value={data.summary.subject_count} hint="assessed" />
             </div>
+
+            {sittings.length > 1 && (
+                <section className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+                    <h2 className="text-lg font-bold">Class average by exam</h2>
+                    <p className="mb-5 text-sm text-muted-foreground">Select an exam to see its results. The dashed line shows the school pass mark ({data.summary.pass_mark}%).</p>
+                    <div className="overflow-x-auto">
+                        <div className="flex" style={{ minWidth: sittings.length * 110 }}>
+                            {sittings.map(s => (
+                                <button type="button" key={s.exam_type} onClick={() => setExamChoice(s.exam_type)}
+                                    aria-pressed={examType === s.exam_type}
+                                    className="group flex flex-1 flex-col items-center rounded-xl p-1 hover:bg-primary/5 focus-visible:outline-offset-[-2px] aria-pressed:bg-primary/10">
+                                    <span className="font-bold tabular-nums">{s.mean_percentage}%</span>
+                                    <span className="relative my-3 flex h-36 w-full items-end justify-center border-b border-border">
+                                        <span className="w-1/2 max-w-16 rounded-t-lg bg-linear-to-b from-blue-500 to-blue-700 group-aria-pressed:from-emerald-400 group-aria-pressed:to-teal-600" style={{ height: `${Math.min(100, s.mean_percentage)}%` }} />
+                                        <span className="absolute inset-x-0 border-t border-dashed border-foreground/60" style={{ bottom: `${data.summary.pass_mark}%` }} />
+                                    </span>
+                                    <span className="text-sm font-medium">{s.label}</span>
+                                    <span className="text-xs text-muted-foreground">{s.mark_count.toLocaleString()} marks</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </section>
+            )}
 
             <div className="grid items-start gap-4 lg:grid-cols-2">
             {/* ── Subject ranking, best first ──────────────────────────────── */}
