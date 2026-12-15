@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ChevronRight, Hourglass, Receipt } from 'lucide-react-native';
+import { VERIFY_OWNER } from '@shared/owner-directory';
 import { PLATFORM_BILLING_URL } from '@shared/school-billing';
 import { PENDING_SCHOOLS_URL, type PendingSchool } from '@shared/pending-schools';
 import { useApiQuery } from '@/lib/useApiQuery';
@@ -49,8 +50,8 @@ export function PlatformBillingNotice() {
     const { colors } = useTheme();
     const styles = useStyles();
     const router = useRouter();
-    const { data } = useApiQuery<boolean>(PLATFORM_BILLING_URL + '?access', { private: true });
-    if (!data) return null;
+    const { data,error } = useApiQuery<boolean>(PLATFORM_BILLING_URL + '?access', { private: true });
+    if (!data && error !== VERIFY_OWNER) return null;
     return (
         <Pressable
             onPress={() => router.push('/staff/platform-billing')}

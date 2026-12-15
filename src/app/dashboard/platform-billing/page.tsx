@@ -12,10 +12,12 @@ import { StatusPill } from '@/components/billing/SubscriptionTab';
 import { jsonBody, requestJson } from '@/lib/api-error-message';
 import { formatIsoDate } from '@/lib/dates';
 import { formatKes, PRICE_PER_TERM } from '@/lib/pricing';
+import { OwnerVerification, DirectoryPanel } from '@/components/platform/OwnerDirectory';
+import { VERIFY_OWNER } from '@/lib/owner-directory';
 import { ownerTotals, ownerFilters, accountsCsv, filterSchools, roleName, PLATFORM_BILLING_URL, type InvoiceAction, type PaymentInstructions, type PlatformSchoolBilling, type SchoolInvoice } from '@/lib/school-billing';
 
 interface Data { schools: PlatformSchoolBilling[]; instructions: PaymentInstructions }
-type Load = { state: 'loading' } | { state: 'ready'; data: Data } | { state: 'error'; message: string } | { state: 'forbidden' };
+type Load = { state: 'loading' } | { state: 'ready'; data: Data } | { state: 'error'; message: string } | { state: 'forbidden' } | { state: 'verify' };
 
 /** Where schools pay: the owner's Paybill, till and bank, shown on every unpaid invoice. */
 function PaymentDetails({ initial, onSaved }: { initial: PaymentInstructions; onSaved: () => void }) {
@@ -113,7 +115,11 @@ export default function PlatformBillingPage() {
     const reload = useCallback(async () => {
         try {
             const res = await fetch(PLATFORM_BILLING_URL, { cache: 'no-store' });
-            if (res.status === 401 || res.status === 403) { setLoad({ state: 'forbidden' }); return; }
+            if (res.status === 401 || res.status === 403) {
+                const reason = await res.json().catch(() => null);
+                setLoad({state: reason?.error === VERIFY_OWNER ? 'verify' : 'forbidden'});
+                return;
+            }
             const body = (await res.json().catch(() => null)) as { data?: Data; error?: string } | null;
             if (!res.ok || !body?.data) throw new Error(body?.error ?? 'Could not load billing.');
             setLoad({ state: 'ready', data: body.data });
@@ -123,12 +129,14 @@ export default function PlatformBillingPage() {
     }, []);
     useEffect(() => { void reload(); }, [reload]);
 
+    const [schoolId, setSchoolId] = useState('');
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState('all');
     const [tab, setTab] = useState('Subscriptions');
     const schools = load.state === 'ready' ? load.data.schools : [];
     const results = filterSchools(schools, search, filter);
     const summary = ownerTotals(schools);
+    const selected = results.find(s => s.schoolId === schoolId);
     const download = () => {
         const url = URL.createObjectURL(new Blob(['\uFEFF', accountsCsv(results)], { type: 'text/csv;charset=utf-8' }));
         const link = document.createElement('a');
@@ -142,6 +150,7 @@ export default function PlatformBillingPage() {
             <PageHeader title="Owner dashboard" eyebrow="Skulbase" icon={Receipt} hue="emerald"
                 action={<Link href="/dashboard/pending-schools" className="btn-secondary h-9">Pending schools</Link>} />
             {load.state === 'loading' && <div className="skeleton-bone h-64 rounded-2xl" />}
+            {load.state === 'verify' && <OwnerVerification onVerified={reload} />}
             {load.state === 'forbidden' && <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Only the platform owner can see this.</p>}
             {load.state === 'error' && <LoadError title="Couldn't load billing" message={load.message} onRetry={() => void reload()} />}
             {load.state === 'ready' && (
@@ -155,16 +164,17 @@ export default function PlatformBillingPage() {
                     </section>
                     <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1">
                         {['Subscriptions','Users','Payment details'].map(t =>
-                            <button key={t} type="button" aria-pressed={tab===t} onClick={() => setTab(t)}
+                            <button key={t} type="button" aria-pressed={tab===t} onClick={() => { setTab(t); setSchoolId(''); }}
                                 className={'min-h-11 grow rounded-lg px-3 text-sm font-semibold ' + (tab===t ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>{t}</button>)}
                     </div>
                     {tab === 'Payment details' ? <PaymentDetails initial={load.data.instructions} onSaved={() => void reload()} /> : <>
+                        {tab === 'Users' && selected ? <DirectoryPanel key={selected.schoolId} school={selected} close={() => setSchoolId('')} /> : <>
                         <div className="flex flex-wrap items-center gap-3">
                             <input type="search" aria-label="Search schools" placeholder="Search schools" className="min-h-11 min-w-0 grow rounded-xl border border-border bg-card px-3 text-sm" value={search} onChange={e => setSearch(e.target.value)} />
                             <select aria-label="Subscription status" className="min-h-11 rounded-xl border border-border bg-card px-3 text-sm" value={filter} onChange={e=>setFilter(e.target.value)}>
                                 {ownerFilters.map(f=><option key={f.value} value={f.value}>{f.label}</option>)}
                             </select>
-                            {tab === 'Users' && <Button disabled={!results.length} onClick={download}>Download CSV</Button>}
+                            {tab === 'Users' && <Button disabled={!results.length} onClick={download}>Download summary CSV</Button>}
                             <Button variant="outline" onClick={() => void reload()}>Refresh</Button>
                         </div>
                         <p className="text-sm text-muted-foreground">{results.length} of {schools.length} schools · {tab === 'Users' ? ownerTotals(results).active + ' active accounts in selection' : 'Oldest unpaid invoice shown first'}</p>
@@ -178,9 +188,11 @@ export default function PlatformBillingPage() {
                                 <table className="mt-3 w-full text-right text-xs sm:text-sm"><thead><tr><th className="py-2 text-left">Role</th><th>Active</th><th>Inactive</th><th>Total</th></tr></thead>
                                     <tbody>{s.accounts?.map(a=><tr className="border-t border-border" key={a.role}><td className="py-2 text-left">{roleName(a.role)}</td><td>{a.active}</td><td>{a.total-a.active}</td><td>{a.total}</td></tr>)}</tbody>
                                 </table>
+                                <div className="mt-3"><Button size="sm" onClick={() => setSchoolId(s.schoolId)}>View users</Button></div>
                                 {!s.accounts?.length && <p className="py-2 text-sm">No accounts yet.</p>}
                             </section>)}
                         </div>}
+                        </>}
                     </>}
                 </div>
             )}

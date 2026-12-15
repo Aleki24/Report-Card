@@ -7,6 +7,8 @@ import { useApiQuery } from '@/lib/useApiQuery';
 import { errorMessage, formatDate } from '@/lib/format';
 import { fonts, makeStyles, spacing } from '@/lib/theme';
 import { BackLink, Badge, Button, ButtonRow, Card, EmptyState, ErrorBanner, LoadingView, Notice, Screen, ScreenHeader, SectionLabel, ScrollTabs, SegmentedTabs, TextField } from '@/components/ui';
+import { VERIFY_OWNER } from '@shared/owner-directory';
+import { DirectoryPanel, OwnerVerification } from './OwnerDirectory';
 import { formatKes } from '@shared/pricing';
 import {
     accountsCsv, filterSchools, ownerFilters, ownerTotals, roleName, PLATFORM_BILLING_URL, STATE_COPY, type InvoiceAction, type PaymentInstructions, type PlatformSchoolBilling, type SchoolInvoice,
@@ -118,10 +120,12 @@ export function OwnerDashboard({ controls }: { controls?: React.ReactNode }) {
     const data = query.data;
     const [tab,setTab] = useState('billing');
     const [filter,setFilter] = useState('all');
+    const [schoolId,setSchoolId] = useState('');
     const [search,setSearch] = useState('');
     const schools = data?.schools ?? [];
     const results = filterSchools(schools,search,filter);
     const totals = ownerTotals(schools);
+    const selected = results.find(s=>s.schoolId===schoolId);
     const download = async () => {
         const file = new File(Paths.cache, 'Skulbase-users-' + Date.now() + '.csv');
         try {
@@ -139,7 +143,7 @@ export function OwnerDashboard({ controls }: { controls?: React.ReactNode }) {
             {controls ?? <BackLink />}
             <ScreenHeader title="Owner dashboard" />
             {message ? <Notice tone={message.tone} message={message.text} onDismiss={() => setMessage(null)} /> : null}
-            {query.error ? (
+            {query.error === VERIFY_OWNER ? <OwnerVerification onVerified={query.reload} /> : query.error ? (
                 <ErrorBanner message={query.error} onRetry={query.reload} />
             ) : !data ? (
                 <LoadingView />
@@ -151,15 +155,15 @@ export function OwnerDashboard({ controls }: { controls?: React.ReactNode }) {
                         <Text style={styles.sub}>{totals.unpaid} unpaid schools · {formatKes(totals.owed)} owed</Text>
                         <Text style={styles.sub}>Due at term opening · 14 days before read-only access</Text>
                     </Card>
-                    <SegmentedTabs tabs={sections} value={tab} onChange={setTab} />
-                    {tab === 'details' ? <>
+                    <SegmentedTabs tabs={sections} value={tab} onChange={t=>{setSchoolId('');setTab(t);}} />
+                    {tab==='users' && selected ? <DirectoryPanel key={selected.schoolId} school={selected} close={()=>setSchoolId('')} /> : tab === 'details' ? <>
                         <SectionLabel>Where schools pay</SectionLabel>
                         <PaymentDetails initial={data.instructions} onSaved={query.refresh} onMessage={setMessage} />
                     </> : <>
                         <TextField label="Search schools" value={search} onChangeText={setSearch} />
                         <ScrollTabs tabs={ownerFilters} value={filter} onChange={setFilter} />
                         <Text style={styles.total}>{results.length} schools · {ownerTotals(results).active} active accounts</Text>
-                        {tab==='users' && <Button label="Download CSV" disabled={!results.length} onPress={()=>void download()} />}
+                        {tab==='users' && <Button label="Download summary CSV" disabled={!results.length} onPress={()=>void download()} />}
                         {!results.length && <EmptyState title="No matching schools" />}
                         {results.map(s => tab==='billing' ?
                             <SchoolRow key={s.schoolId + (s.state.kind==='none' ? '' : s.state.invoice.id)} school={s} onDone={query.refresh} onMessage={setMessage} /> :
@@ -167,6 +171,7 @@ export function OwnerDashboard({ controls }: { controls?: React.ReactNode }) {
                                 <Text style={styles.name}>{s.schoolName}</Text>
                                 <Text style={styles.total}>{ownerTotals([s]).users} accounts · {s.learners} enrolled learners</Text>
                                 {s.accounts?.map(a=><Text key={a.role} style={styles.sub}>{roleName(a.role)} · {a.active} active · {a.total-a.active} inactive</Text>)}
+                                <Button size="sm" label="View users" onPress={()=>setSchoolId(s.schoolId)} />
                             </Card>)}
                     </>}
                 </>

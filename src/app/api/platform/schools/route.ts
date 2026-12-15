@@ -16,10 +16,10 @@ export const runtime = 'nodejs';
  */
 export async function GET() {
     try {
-        const { userId } = await auth();
+        const { userId, sessionId } = await auth();
         if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         const user = await getActiveUserProfile(userId);
-        if (!user || !(await isPlatformOwner(userId))) {
+        if (!user || !(await isPlatformOwner(userId, sessionId))) {
             return NextResponse.json({ error: 'Only the platform owner can see pending schools.' }, { status: 403 });
         }
 

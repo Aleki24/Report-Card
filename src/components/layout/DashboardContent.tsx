@@ -22,7 +22,8 @@ export default function DashboardContent({ children }: { children: React.ReactNo
     const pathname = usePathname();
     const { user } = useUser();
     const ownerPage = pathname === PLATFORM_BILLING_PATH || pathname === '/dashboard/pending-schools';
-    const ownerShortcut = user?.emailAddresses.some(a => a.emailAddress.toLowerCase() === BILLING_OWNER_EMAIL && a.verification?.status === 'verified')
+    const ownerCandidate = user?.primaryEmailAddress?.emailAddress.toLowerCase() === BILLING_OWNER_EMAIL;
+    const ownerShortcut = ownerCandidate
         && !ownerPage ? <Link href={PLATFORM_BILLING_PATH} className="mx-auto mb-4 flex w-full max-w-7xl items-center justify-between gap-3 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground">Owner dashboard <span>Subscriptions &amp; users →</span></Link> : null;
     const [collapsed, setCollapsedState] = useState(true);
     const { profile, role, schoolOnboardingCompleted, loading, can, hasModule, studentRecordMissing } = useAuth();
@@ -50,17 +51,24 @@ export default function DashboardContent({ children }: { children: React.ReactNo
 
     React.useEffect(() => {
         if (ownerPage) return;
+        if (ownerCandidate && pathname === '/dashboard/onboarding') {
+            const params = new URLSearchParams(window.location.search);
+            if (!params.has('setup') && !params.has('join') && !params.has('next') && !params.has('code')) {
+                router.replace(PLATFORM_BILLING_PATH);
+                return;
+            }
+        }
         if (!loading && needsSchoolSetup && pathname !== '/dashboard/onboarding') {
             router.push('/dashboard/onboarding');
         } else if (isForbiddenPath) {
             router.replace(homePathForRole(role));
         }
-    }, [loading, needsSchoolSetup, isForbiddenPath, pathname, role, router, ownerPage]);
+    }, [loading, needsSchoolSetup, isForbiddenPath, pathname, role, router, ownerPage, ownerCandidate]);
 
     if (ownerPage && (needsSchoolSetup || !role)) {
         return <main className="school-workspace min-h-screen bg-background p-4 sm:p-8">
             <div className="mx-auto mb-5 flex max-w-7xl items-center justify-between">
-                <Link className="text-sm text-primary" href="/dashboard/onboarding">School setup</Link>
+                <Link className="text-sm text-primary" href="/dashboard/onboarding?setup=1">School setup</Link>
                 <UserButton />
             </div>
             {children}
