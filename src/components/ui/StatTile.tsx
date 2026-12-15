@@ -29,15 +29,15 @@ interface StatTileProps {
 /** A labelled figure: the KPI tile used across dashboards, profiles and reports. */
 export function StatTile({ icon: Icon, label, value, hint, tone = 'default', hue, className }: StatTileProps) {
   return (
-    <div className={cn('flex min-w-0 flex-col gap-1 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:p-4', className)}>
-      <span className="flex items-center gap-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-        <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-lg', TONES[hue ?? TONE_HUE[tone]].tile)} aria-hidden>
-          <Icon className="size-3.5" />
+    <div className={cn('grid min-w-0 grid-cols-[auto_minmax(0,1fr)] content-center items-center gap-x-2 gap-y-0.5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:p-4', className)}>
+      <span className="contents text-sm font-medium text-muted-foreground">
+        <span className={cn('row-span-2 flex size-8 shrink-0 items-center justify-center rounded-xl sm:size-10', TONES[hue ?? TONE_HUE[tone]].tile)} aria-hidden>
+          <Icon className="size-5" />
         </span>
-        <span className="truncate">{label}</span>
+        <span className="leading-tight">{label}</span>
       </span>
-      <span className={cn('mt-0.5 text-xl font-bold tracking-tight tabular-nums sm:text-2xl', VALUE_TONE[tone])}>{value}</span>
-      {hint && <span className="truncate text-[11px] text-muted-foreground">{hint}</span>}
+      <span className={cn('min-w-0 break-words text-xl font-bold leading-tight tracking-tight tabular-nums sm:text-2xl', VALUE_TONE[tone])}>{value}</span>
+      {hint && <span className="col-span-2 text-xs text-muted-foreground">{hint}</span>}
     </div>
   );
 }

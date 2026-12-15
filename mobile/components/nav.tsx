@@ -14,7 +14,7 @@ import { Card, IconTile, ListCard, ListRow, Screen, ScreenHeader } from './ui';
 
 /** A tab bar icon: the web menu's Lucide icon in the tab's tint. */
 export function TabIcon({ icon: Icon, color }: { icon: LucideIcon; color: ColorValue }) {
-    return <Icon size={22} color={color as string} strokeWidth={2} />;
+    return <Icon size={24} color={color as string} strokeWidth={2} />;
 }
 
 /**
@@ -45,17 +45,17 @@ export function useTabScreenOptions() {
     sceneStyle: { backgroundColor: colors.background },
     tabBarActiveTintColor: colors.primary,
     tabBarInactiveTintColor: colors.muted,
-    tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 11 },
+    tabBarLabelStyle: { fontFamily: fonts.semibold, fontSize: 11 },
     tabBarHideOnKeyboard: true,
     tabBarLabelPosition: 'below-icon' as const,
     tabBarActiveBackgroundColor: colors.primarySoft,
     tabBarItemStyle: { borderRadius: 30, overflow: 'hidden' as const },
     // Keep the dock in layout so the last action on each screen remains reachable.
     tabBarStyle: {
-        marginHorizontal: 12, marginBottom: Math.max(bottom, 10), marginTop: 6,
-        height: 64 + Math.max(0, fontScale - 1) * 14,
+        marginHorizontal: 12, marginBottom: Math.max(bottom, 12), marginTop: 6,
+        height: 68 + Math.max(0, fontScale - 1) * 14,
         paddingHorizontal: 6, paddingTop: 6, paddingBottom: 6,
-        borderRadius: 36, borderWidth: 1, borderColor: colors.border,
+        borderRadius: 34, borderWidth: 1, borderColor: colors.border,
         backgroundColor: colors.card, shadowColor: '#132a52',
         shadowOffset: { width: 0, height: 5 }, shadowRadius: 12,
         shadowOpacity: 0.17, elevation: 9,

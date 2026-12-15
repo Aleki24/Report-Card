@@ -1,5 +1,6 @@
 "use client";
 
+import SchoolBar from '@/components/dashboard/SchoolBar';
 import PageHeader from '@/components/dashboard/PageHeader';
 import React, { Suspense, useCallback, useEffect, useId, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -121,14 +122,15 @@ function AnalyticsPageInner() {
 
     return (
         <div className="mx-auto w-full max-w-7xl pb-10">
+            <SchoolBar period={periodLabel} />
             <PageHeader
-                title={selectedClass ? selectedClass.full_name : 'Analytics'}
+                title="Analytics"
                 eyebrow="Insights"
                 icon={FEATURE_ICONS.analytics}
                 hue="sky"
                 description={selectedClass
-                    ? 'Subject ranking, merit list and exam series for this class.'
-                    : 'How each class is doing, weakest first. Open a class for its subjects and merit list.'}
+                    ? `${selectedClass.full_name} · Compare exam results and see where learners need support.`
+                    : 'Choose a class to compare subjects, exams and learner results.'}
                 action={periodLabel ? (
                     <span className="inline-flex w-fit items-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300">
                         <CalendarRange className="size-3.5" aria-hidden="true" />
@@ -138,14 +140,14 @@ function AnalyticsPageInner() {
             />
 
             {/* Filters: always visible, whatever the results below say. */}
-            <section aria-label="Filters" className="mb-5 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:p-4">
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,1fr)_13rem_13rem]">
-                    <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
-                        <label htmlFor={ids.cls} className="text-xs font-medium text-muted-foreground">Class</label>
+            <section aria-label="Filters" className="mb-4">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                    <div className="col-span-2 flex flex-col gap-1.5 lg:order-last lg:col-span-1">
+                        <label htmlFor={ids.cls} className="text-sm font-semibold text-foreground">Class</label>
                         <SelectField id={ids.cls} value={streamId} onChange={changeClass} options={classOptions} placeholder={null} />
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <label htmlFor={ids.year} className="text-xs font-medium text-muted-foreground">Academic year</label>
+                        <label htmlFor={ids.year} className="text-sm font-semibold text-foreground">Academic year</label>
                         <SelectField
                             id={ids.year}
                             value={yearId ?? ''}
@@ -156,7 +158,7 @@ function AnalyticsPageInner() {
                         />
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <label htmlFor={ids.term} className="text-xs font-medium text-muted-foreground">Term</label>
+                        <label htmlFor={ids.term} className="text-sm font-semibold text-foreground">Term</label>
                         <SelectField
                             id={ids.term}
                             value={termId ?? WHOLE_YEAR}

@@ -277,7 +277,7 @@ export function StatTile({ label, value, sub, tone, icon, onPress }: { label: st
         <>
             <IconTile icon={icon ?? iconForTile(label)} />
             <View style={styles.statBody}>
-                <Text style={styles.statLabel} numberOfLines={1}>{label}</Text>
+                <Text style={styles.statLabel}>{label}</Text>
                 <CountUp value={value} style={[styles.statValue, tone ? { color: tone } : null]} />
                 {sub ? <Text style={styles.statSub}>{sub}</Text> : null}
             </View>
@@ -591,11 +591,12 @@ export function ChipSelect<T extends string>({
 export function SegmentedTabs<T extends string>({ tabs, value, onChange }: { tabs: readonly ChipOption<T>[]; value: T; onChange: (v: T) => void }) {
     const styles = useStyles();
     const { width, fontScale } = useWindowDimensions();
-    if (tabs.some(t => (t.label.length * 8 * fontScale + 20) * tabs.length > width - 48)) {
+    const twoRows = tabs.length === 4 && width < 520 && fontScale <= 1.35;
+    if (!twoRows && tabs.some(t => (t.label.length * 7.4 * fontScale + 14) * tabs.length > width - 40)) {
         return <ScrollTabs tabs={tabs} value={value} onChange={onChange} />;
     }
     return (
-        <View style={styles.segmented}>
+        <View style={[styles.segmented, twoRows && { flexWrap: 'wrap' }]}>
             {tabs.map((t) => {
                 const active = t.value === value;
                 return (
@@ -604,9 +605,9 @@ export function SegmentedTabs<T extends string>({ tabs, value, onChange }: { tab
                         onPress={() => onChange(t.value)}
                         accessibilityRole="tab"
                         accessibilityState={{ selected: active }}
-                        style={[styles.segment, active && styles.segmentActive]}
+                        style={[styles.segment, twoRows && { flexBasis: '47%', flexGrow: 1 }, active && styles.segmentActive]}
                     >
-                        <Text style={[styles.segmentText, active && styles.segmentTextActive]} numberOfLines={1}>{t.label}</Text>
+                        <Text style={[styles.segmentText, active && styles.segmentTextActive, { textAlign: 'center' }]}>{t.label}</Text>
                     </Pressable>
                 );
             })}
@@ -729,7 +730,7 @@ const useStyles = makeStyles((colors) => ({
     // The icon's width plus the gap: the description lines up under the title.
     headerDescIndent: { marginLeft: 48 + spacing.md },
     headerEyebrow: { fontSize: 11, fontFamily: fonts.bold, letterSpacing: 1.2, marginBottom: 1 },
-    headerTitle: { fontSize: 24, lineHeight: 30, fontFamily: fonts.display, color: colors.foreground, letterSpacing: -0.5 },
+    headerTitle: { fontSize: 27, lineHeight: 34, fontFamily: fonts.display, color: colors.foreground, letterSpacing: -0.5 },
     headerDesc: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.muted, marginTop: 2 },
     backLink: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: spacing.md, alignSelf: 'flex-start' },
     link: { color: colors.primary, fontFamily: fonts.bold, fontSize: 14 },
@@ -740,8 +741,8 @@ const useStyles = makeStyles((colors) => ({
     // A list is a stack of cards (see rowCard), not one card split by lines.
     listCard: { padding: 0, backgroundColor: 'transparent', borderWidth: 0, shadowOpacity: 0, elevation: 0 },
     row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, ...rowCard(colors) },
-    rowTitle: { fontSize: 14, fontFamily: fonts.bold, color: colors.foreground },
-    rowSub: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted, marginTop: 2 },
+    rowTitle: { fontSize: 15, fontFamily: fonts.bold, color: colors.foreground },
+    rowSub: { fontFamily: fonts.regular, fontSize: 13, color: colors.muted, marginTop: 2 },
     rowMeta: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted, marginTop: 4 },
     infoRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
     infoLabel: { fontSize: 13, color: colors.muted, fontFamily: fonts.semibold },
@@ -750,7 +751,7 @@ const useStyles = makeStyles((colors) => ({
     statTile: { flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
     statBody: { flex: 1, minWidth: 0, gap: 2 },
     statLabel: { fontSize: 12, color: colors.muted, fontFamily: fonts.semibold },
-    statValue: { fontSize: 20, fontFamily: fonts.bold, color: colors.foreground, letterSpacing: -0.3 },
+    statValue: { fontSize: 23, fontFamily: fonts.bold, color: colors.foreground, letterSpacing: -0.3 },
     statSub: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted },
     badge: { paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.sm, alignSelf: 'flex-start' },
     badgeText: { fontSize: 11, fontFamily: fonts.bold },
@@ -780,8 +781,8 @@ const useStyles = makeStyles((colors) => ({
     toggleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
     segmented: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radius.xl, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, marginBottom: spacing.lg },
     segment: { flex: 1, minHeight: 44, paddingHorizontal: 4, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
-    segmentActive: { backgroundColor: colors.primary, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
-    segmentText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.muted },
+    segmentActive: { backgroundColor: '#155dfc', shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+    segmentText: { fontSize: 13, fontFamily: fonts.bold, color: colors.foreground },
     segmentTextActive: { color: colors.white, fontFamily: fonts.bold },
     // A column, so the scroller takes the track's full width (a row would shrink it to nothing).
     scrollTrack: { flexDirection: 'column', paddingHorizontal: 0 },

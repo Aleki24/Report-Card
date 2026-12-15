@@ -30,15 +30,15 @@ export function TermLine({ term, canEditTerms }: { term: TermSummary | null; can
       </p>
     );
   }
-  const progress = Math.round((term.week / term.weeks) * 100);
+  const progress = term.weeks > 0 ? Math.max(0, Math.min(100, Math.round((term.week / term.weeks) * 100))) : 0;
   return (
-    <div className="mt-2 max-w-md">
+    <div className="mt-2 max-w-xl">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">{[term.name, term.year].filter(Boolean).join(' · ')}</span>
         <span className="text-muted-foreground">Week {term.week} of {term.weeks} · {term.daysLeft === 0 ? 'ends today' : `${term.daysLeft} day${term.daysLeft === 1 ? '' : 's'} left`}</span>
       </p>
-      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted" role="meter" aria-label="How far through the term" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-        <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
+      <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-muted" role="meter" aria-label="How far through the term" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+        <div className="h-full rounded-full bg-emerald-600" style={{ width: `${progress}%` }} />
       </div>
     </div>
   );
@@ -58,10 +58,10 @@ interface DashboardHeaderProps {
 export function DashboardHeader({ name, term, canEditTerms, summary, children }: DashboardHeaderProps) {
   const now = new Date();
   return (
-    <header className="flex flex-col gap-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-      <div className="min-w-0">
+    <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="min-w-0 flex-1">
         <p className="text-xs text-muted-foreground">{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-        <h1 className="mt-0.5 font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl">{greetingFor(now.getHours())}, {name || 'there'}</h1>
+        <h1 className="mt-0.5 font-display text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl xl:text-4xl">{greetingFor(now.getHours())}, {name || 'there'}</h1>
         <TermLine term={term} canEditTerms={canEditTerms} />
         {summary && <p className="mt-2 text-sm text-muted-foreground">{summary}</p>}
       </div>

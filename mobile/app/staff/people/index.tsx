@@ -1,3 +1,4 @@
+import { ProfileBar } from '@/components/dashboard/Hero';
 import React, { useEffect, useMemo, useState } from 'react';
 import { GraduationCap, PhoneOff, Plus, Route, Upload, UserCog, UsersRound, X } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
@@ -59,8 +60,8 @@ function PeopleContent() {
     }, [isAdmin, params.tab, params.search, params.class]);
 
     return (
-        <Screen>
-            <ScreenHeader title="People" action={tab === 'students' && !adding ? <Button size="sm" icon={Plus} label="Add" onPress={() => setAdding(true)} /> : undefined} />
+        <Screen header={<ProfileBar />}>
+            <ScreenHeader title="People" />
             {isAdmin ? (
                 <SegmentedTabs
                     tabs={[
@@ -163,10 +164,11 @@ function StudentsSection({ adding, setAdding }: { adding: boolean; setAdding: (a
             ) : null}
 
             <StatGrid>
-                <StatTile icon={UsersRound} label="Learners" value={activeCount} sub={`in ${pluralize(classCount, 'class', 'classes')}`} />
+                <StatTile icon={UsersRound} label="Learners" value={activeCount} />
+                <StatTile icon={GraduationCap} label="Classes" value={classCount} />
                 <StatTile
                     icon={PhoneOff}
-                    label="No phone"
+                    label="No guardian phone"
                     value={withoutPhone}
                     sub={withoutPhone > 0 ? (noPhone ? 'showing them' : 'tap to see them') : 'every guardian reachable'}
                     tone={withoutPhone > 0 ? colors.warning : colors.success}
@@ -174,6 +176,7 @@ function StudentsSection({ adding, setAdding }: { adding: boolean; setAdding: (a
                 />
             </StatGrid>
 
+            <SearchField value={search} onChangeText={setSearch} placeholder="Search name, admission no. or guardian phone" />
             {adding ? (
                 <StudentForm
                     initial={{ ...EMPTY_STUDENT, grade_stream_id: stream || (streams.length === 1 ? streams[0].id : null) }}
@@ -186,12 +189,15 @@ function StudentsSection({ adding, setAdding }: { adding: boolean; setAdding: (a
                     }}
                 />
             ) : (
-                <ActionBar>
-                    <View style={{ flex: 1 }}><Button variant="secondary" icon={Upload} label="Import" onPress={() => setImporting(true)} /></View>
+                <>
+                    <ActionBar>
+                        <View style={{ flex: 1 }}><Button variant="secondary" icon={Upload} label="Import" onPress={() => setImporting(true)} /></View>
+                        <View style={{ flex: 1.2 }}><Button icon={Plus} label="Add student" onPress={() => setAdding(true)} /></View>
+                    </ActionBar>
                     {role === 'ADMIN' && hasPathways && seniorStreams.length > 0 ? (
-                        <View style={{ flex: 1 }}><Button variant="secondary" icon={Route} label="Pathways" onPress={() => setAssigning(true)} /></View>
+                        <Button variant="secondary" icon={Route} label="Pathways" onPress={() => setAssigning(true)} />
                     ) : null}
-                </ActionBar>
+                </>
             )}
             {pathwayNotice ? <Notice tone="success" message={pathwayNotice} onDismiss={() => setPathwayNotice(null)} /> : null}
             {assigning ? (
@@ -221,7 +227,6 @@ function StudentsSection({ adding, setAdding }: { adding: boolean; setAdding: (a
                 />
             ) : null}
 
-            <SearchField value={search} onChangeText={setSearch} placeholder="Search name, admission no. or guardian phone" />
             {streams.length > 1 || (hasPathways && seniorStreams.length > 0) ? (
                 <FilterGrid>
                     {streams.length > 1 ? <ChipSelect label="Class" options={[{ value: '', label: 'All classes' }, ...streams.map((s) => ({ value: s.id, label: s.full_name }))]} value={stream} onChange={setStream} /> : null}
@@ -272,7 +277,7 @@ function StudentsSection({ adding, setAdding }: { adding: boolean; setAdding: (a
                                         uri={s.avatar_url}
                                         detail={s.guardian_name ? `Guardian: ${s.guardian_name}${s.guardian_phone ? ` · ${s.guardian_phone}` : ''}` : s.guardian_phone ?? null}
                                         tags={[s.admission_number ? `Adm ${s.admission_number}` : null, s.pathway ? `${pathwayLabel(s.pathway)}${s.subject_combinations ? ` · ${s.subject_combinations.code}` : ''}` : null]}
-                                        badge={s.status !== 'ACTIVE' ? <Badge label={s.status ?? '—'} /> : undefined}
+                                        badge={s.status === 'ACTIVE' ? <Badge label="Active" variant="success" /> : <Badge label={s.status ?? '—'} />}
                                         last={i === list.length - 1}
                                         onPress={() => router.push(`/staff/people/${s.id}?type=student`)}
                                     />

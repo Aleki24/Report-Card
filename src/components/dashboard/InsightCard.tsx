@@ -13,9 +13,9 @@ interface InsightCardProps {
 
 export default function InsightCard({ title, meta, action, children, className }: InsightCardProps) {
   return (
-    <div className={`rounded-2xl border border-border/60 bg-card/90 p-4 shadow-sm xs:p-5 ${className ?? ''}`}>
+    <div className={`rounded-2xl border border-border bg-card p-4 shadow-sm xs:p-5 ${className ?? ''}`}>
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold tracking-tight text-foreground">{title}</h3>
+        <h3 className="text-lg font-bold tracking-tight text-foreground">{title}</h3>
         {action ? (
           <Link href={action.href} className="text-xs font-medium text-primary hover:underline">{action.label}</Link>
         ) : meta ? (
