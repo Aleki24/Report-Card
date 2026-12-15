@@ -1,3 +1,7 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import { Pressable, Text } from 'react-native';
+import { useRouter } from 'expo-router';
+import { fonts } from '@/lib/theme';
 import React from 'react';
 import { HomeScreen } from './Hero';
 import {
@@ -5,7 +9,7 @@ import {
 } from 'lucide-react-native';
 import { FEATURE_ICONS } from '@/lib/featureIcons';
 import type { DashboardData } from '@shared/dashboard';
-import { totalAttendanceCount } from '@shared/dashboard';
+import { dashboardActions, totalAttendanceCount } from '@shared/dashboard';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { useCurrentUser } from '@/lib/UserContext';
 import { hueForHref } from '@/lib/hues';
@@ -20,7 +24,7 @@ import {
     AcademicSummary, AttendanceBreakdown, ClassPerformanceList, FinanceSnapshot, RecentActivity, SetupChecklist, TodoList, UpcomingRounds,
 } from './AdminSections';
 
-const QUICK_ACTIONS: readonly QuickAction[] = ([
+const QUICK_ACTIONS = ([
     { label: 'Enter marks', href: '/staff/exams', icon: ClipboardList },
     { label: 'Report cards', href: '/staff/reports', icon: FileText },
     { label: 'Attendance', href: '/staff/attendance', icon: CalendarCheck },
@@ -29,7 +33,7 @@ const QUICK_ACTIONS: readonly QuickAction[] = ([
     { label: 'Announce', href: '/staff/announcements', icon: Megaphone },
     { label: 'Assignment', href: '/staff/assignments', icon: FEATURE_ICONS.assignments },
     { label: 'Record payment', href: '/staff/fees', icon: FEATURE_ICONS.fees },
-] as const).map((a) => ({ ...a, hue: hueForHref(a.href) }));
+] as const).map((a) => ({ ...a, hue: hueForHref(a.href) })) satisfies readonly QuickAction[];
 
 /**
  * The school's command centre, the web's admin dashboard: where the school is
@@ -37,12 +41,12 @@ const QUICK_ACTIONS: readonly QuickAction[] = ([
  * how classes are doing and what's coming up.
  */
 export function AdminHome({ name }: { name: string }) {
-    const { profile } = useCurrentUser();
+    const router = useRouter();
+    const { profile, hasModule } = useCurrentUser();
     const { data, loading, error, refresh, refreshing } = useApiQuery<DashboardData>('/api/school/dashboard', { raw: true });
 
     if (loading && !data) return <DashboardSkeleton />;
 
-    const passRate = data?.academicSummary.markCount ? data.academicSummary.passRate : null;
     const marked = data?.attendanceToday ? totalAttendanceCount(data.attendanceToday) : 0;
     const presentRate = marked > 0 && data?.attendanceToday ? Math.round((data.attendanceToday.present / marked) * 100) : null;
     const billed = (data?.financeSummary.totalCollected ?? 0) + (data?.financeSummary.unpaidBalance ?? 0);
@@ -68,8 +72,17 @@ export function AdminHome({ name }: { name: string }) {
             {data ? (
                 <>
                     <Reveal index={i++}>
+                        {hasModule('analytics') ? (
+                            <Pressable accessibilityRole="link" onPress={() => router.push('/staff/analytics')}>
+                                <LinearGradient colors={['#102a60', '#1555ce']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 24, padding: 20, marginBottom: 22 }}>
+                                    <Text style={{ color: '#dbeafe', fontFamily: fonts.bold, marginBottom: 10 }}>Academic performance · This year</Text>
+                                    <AcademicSummary summary={data.academicSummary} />
+                                    <Text style={{ color: '#fff', marginTop: 14, fontFamily: fonts.bold }}>View analytics ↗</Text>
+                                </LinearGradient>
+                            </Pressable>
+                        ) : null}
                         <SectionTitle title="Needs your attention" />
-                        <TodoList data={data} />
+                        <TodoList data={{ ...data, takesRegisters: hasModule('attendance') && data.takesRegisters, hasFeeData: hasModule('fees') && data.hasFeeData }} />
                     </Reveal>
 
                     <Reveal index={i++}>
@@ -77,13 +90,10 @@ export function AdminHome({ name }: { name: string }) {
                             <KpiTile title="Learners" value={data.totalStudents.toLocaleString()} icon={Users} hue="blue" href="/staff/people" />
                             <KpiTile title="Teachers" value={data.totalTeachers} icon={FEATURE_ICONS.teachers} hue="violet" href="/staff/people?tab=teachers" />
                             <KpiTile title="Classes" value={data.totalClasses} icon={FEATURE_ICONS.classes} hue="amber" href="/staff/classes" />
-                            {passRate != null ? (
-                                <KpiTile title={`Pass rate (≥${passMark}%)`} value={`${passRate}%`} icon={FEATURE_ICONS.analytics} hue="sky" href="/staff/analytics" tone={passRate >= 70 ? 'good' : passRate >= 40 ? 'warn' : 'bad'} />
-                            ) : null}
-                            {data.hasAttendanceData && presentRate != null ? (
+                            {hasModule('attendance') && data.hasAttendanceData && presentRate != null ? (
                                 <KpiTile title="Present today" value={`${presentRate}%`} icon={CircleCheck} hue="teal" href="/staff/attendance" tone="good" />
                             ) : null}
-                            {data.hasFeeData && collectedRate != null ? (
+                            {hasModule('fees') && data.hasFeeData && collectedRate != null ? (
                                 <KpiTile title="Fees collected" value={`${collectedRate}%`} icon={FEATURE_ICONS.fees} hue="emerald" href="/staff/fees" tone={collectedRate >= 80 ? 'good' : 'warn'} />
                             ) : null}
                         </OperationsOverview>
@@ -91,7 +101,7 @@ export function AdminHome({ name }: { name: string }) {
 
                     <Reveal index={i++}>
                         <SectionTitle title="Quick actions" />
-                        <QuickActionGrid actions={QUICK_ACTIONS} />
+                        <QuickActionGrid actions={dashboardActions(QUICK_ACTIONS, hasModule)} />
                     </Reveal>
 
                     <Reveal index={i++}>
@@ -102,17 +112,14 @@ export function AdminHome({ name }: { name: string }) {
                         <InsightCard
                             title="How classes are doing"
                             meta={`${(data.classPerformance ?? []).filter((c) => c.markCount > 0).length} with marks · weakest first`}
-                            action={{ label: 'Analytics', href: '/staff/analytics' }}
+                            action={hasModule('analytics') ? { label: 'Analytics', href: '/staff/analytics' } : undefined}
                         >
                             <ClassPerformanceList classes={data.classPerformance ?? []} passMark={passMark} />
                         </InsightCard>
                         <InsightCard title="Coming up" meta="Next three weeks" action={{ label: 'Exams', href: '/staff/exams' }}>
                             <UpcomingRounds rounds={data.upcomingRounds ?? []} />
                         </InsightCard>
-                        <InsightCard title="Academic performance" meta="This year">
-                            <AcademicSummary summary={data.academicSummary} />
-                        </InsightCard>
-                        {data.hasAttendanceData && data.attendanceToday ? (
+                        {hasModule('attendance') && data.hasAttendanceData && data.attendanceToday ? (
                             <InsightCard title="Attendance today" meta={`${marked.toLocaleString()} marked`} action={{ label: 'Register', href: '/staff/attendance' }}>
                                 <AttendanceBreakdown counts={data.attendanceToday} />
                             </InsightCard>

@@ -158,3 +158,22 @@ export function buildSetupSteps({ hasLogo, totalTeachers, totalStudents, totalUs
     { id: 'users', done: totalUsers > totalTeachers + 1, label: 'Add support staff', hint: 'Bursars and administrators, if you have them.', href: '/dashboard/users', cta: 'Add users' },
   ];
 }
+
+/** Both apps use the same module choices, with different route prefixes. */
+export function dashboardActions<T extends { href: string }>(
+  actions: readonly T[],
+  enabled: (key: 'exams' | 'report_cards' | 'attendance' | 'assignments' | 'fees') => boolean,
+): T[] {
+  return actions.filter(({ href }) => {
+    const page = href.split('?')[0].split('/').pop();
+    switch (page) {
+      case 'exams':
+      case 'exams-marks': return enabled('exams');
+      case 'reports': return enabled('report_cards');
+      case 'attendance':
+      case 'assignments':
+      case 'fees': return enabled(page);
+      default: return true;
+    }
+  });
+}

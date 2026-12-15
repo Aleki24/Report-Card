@@ -198,18 +198,17 @@ export function UpcomingRounds({ rounds }: { rounds: readonly UpcomingRound[] })
 export function AcademicSummary({ summary }: { summary: DashboardData['academicSummary'] }) {
     const { colors } = useTheme();
     const styles = useStyles();
-    if (summary.markCount === 0 || summary.passRate == null) return <Text style={styles.emptyLine}>No exam data yet.</Text>;
-    const color = toneColorFor(colors, passRateTone(summary.passRate));
+    if (summary.markCount === 0 || summary.passRate == null) return <Text style={{ color: '#fff' }}>Your school average and pass rate will appear after marks are entered.</Text>;
     return (
         <View>
             <View style={styles.bigRow}>
-                <CountUp value={`${summary.passRate}%`} style={styles.big} />
-                <Text style={styles.todoDetail}>of marks at or above {summary.passMark}%</Text>
+                <CountUp value={`${summary.passRate}%`} style={[styles.big, { color: '#fff' }]} />
+                <Text style={[styles.todoDetail, { color: '#dbeafe' }]}>of marks at or above {summary.passMark}%</Text>
             </View>
-            <View style={{ marginTop: spacing.md }}><Meter value={summary.passRate} color={color} height={10} /></View>
+            <View style={{ marginTop: spacing.md }}><Meter value={summary.passRate} color="#5eead4" height={10} /></View>
             <View style={styles.legendRow}>
-                <LegendItem color={color} count="" label={passRateLabel(summary.passRate)} />
-                {summary.recentAvg != null ? <Text style={styles.todoDetail}>{summary.recentAvg}% average this year</Text> : null}
+                <Text style={{ color: '#fff' }}>{passRateLabel(summary.passRate)}</Text>
+                {summary.recentAvg != null ? <Text style={[styles.todoDetail, { color: '#dbeafe' }]}>{summary.recentAvg}% average · {summary.markCount.toLocaleString()} marks</Text> : null}
             </View>
         </View>
     );

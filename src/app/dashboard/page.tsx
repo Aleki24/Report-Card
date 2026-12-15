@@ -8,7 +8,7 @@ import { useAuth } from '@/components/AuthProvider';
 import {
   ArrowRight, Search, CheckCircle2, Send, Award, UserPlus, AlertTriangle, DoorOpen, type LucideIcon,
 } from 'lucide-react';
-import { buildTodos, totalAttendanceCount, type DashboardData, type TodoKey } from '@/lib/dashboard';
+import { buildTodos, dashboardActions, totalAttendanceCount, type DashboardData, type TodoKey } from '@/lib/dashboard';
 
 
 
@@ -46,6 +46,7 @@ import { homePathForRole } from '@/lib/roles';
   common task given the same weight.
 */
 function AdminDashboard({ userName }: { userName: string }) {
+  const { hasModule } = useAuth();
   const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -87,7 +88,6 @@ function AdminDashboard({ userName }: { userName: string }) {
     );
   }
 
-  const passRate = data?.academicSummary?.markCount ? data.academicSummary.passRate : null;
   const attendanceTotal = data?.attendanceToday ? totalAttendanceCount(data.attendanceToday) : 0;
   const presentRate = attendanceTotal > 0 && data?.attendanceToday ? Math.round((data.attendanceToday.present / attendanceTotal) * 100) : null;
   const billed = (data?.financeSummary?.totalCollected ?? 0) + (data?.financeSummary?.unpaidBalance ?? 0);
@@ -124,6 +124,16 @@ function AdminDashboard({ userName }: { userName: string }) {
         </form>
       </DashboardHeader>
 
+      {hasModule('analytics') && (
+        <Link href="/dashboard/analytics" className="group rounded-3xl bg-linear-to-br from-blue-950 via-blue-900 to-blue-700 p-6 text-white no-underline shadow-md sm:p-8">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-blue-100">Academic performance · This year</h2>
+            <span className="text-sm font-bold group-hover:underline">View analytics ↗</span>
+          </div>
+          <AcademicSummary summary={data.academicSummary} />
+        </Link>
+      )}
+
       {/* Live figures from the school's other modules, under the greeting and
           on the same edges as everything else. */}
       <OperationsOverview />
@@ -131,7 +141,7 @@ function AdminDashboard({ userName }: { userName: string }) {
       {/* What needs doing */}
       <section aria-labelledby="todo-heading">
         <SectionTitle><span id="todo-heading">Needs your attention</span></SectionTitle>
-        <TodoList data={data} />
+        <TodoList data={{ ...data, takesRegisters: hasModule('attendance') && data.takesRegisters, hasFeeData: hasModule('fees') && data.hasFeeData }} />
       </section>
 
       {/* The figures, once */}
@@ -140,13 +150,10 @@ function AdminDashboard({ userName }: { userName: string }) {
           <KpiTile title="Learners" value={(data?.totalStudents ?? 0).toLocaleString()} icon={<I.people size={17} />} href="/dashboard/people" tone="blue" />
           <KpiTile title="Teachers" value={data?.totalTeachers ?? 0} icon={<I.teachers size={17} />} href="/dashboard/people?tab=teachers" tone="purple" />
           <KpiTile title="Classes" value={data?.totalClasses ?? 0} icon={<I.classes size={17} />} href="/dashboard/classes" tone="blue" />
-          {passRate != null && (
-            <KpiTile title={`Pass rate (≥${data?.academicSummary?.passMark ?? 50}%)`} value={`${passRate}%`} icon={<I.analytics size={17} />} href="/dashboard/analytics" tone={passRate >= 70 ? 'green' : passRate >= 40 ? 'amber' : 'red'} />
-          )}
-          {data?.hasAttendanceData && presentRate != null && (
+          {hasModule('attendance') && data?.hasAttendanceData && presentRate != null && (
             <KpiTile title="Present today" value={`${presentRate}%`} icon={<I.attendance size={17} />} href="/dashboard/attendance" tone="green" />
           )}
-          {data?.hasFeeData && collectedRate != null && (
+          {hasModule('fees') && data?.hasFeeData && collectedRate != null && (
             <KpiTile title="Fees collected" value={`${collectedRate}%`} icon={<I.fees size={17} />} href="/dashboard/fees" tone={collectedRate >= 80 ? 'green' : 'amber'} />
           )}
       </section>
@@ -154,26 +161,25 @@ function AdminDashboard({ userName }: { userName: string }) {
       {/* Every common task, the same weight */}
       <section aria-labelledby="actions-heading">
         <SectionTitle><span id="actions-heading">Quick actions</span></SectionTitle>
-        <QuickActions items={QUICK_ACTIONS} />
+        <QuickActions items={dashboardActions(QUICK_ACTIONS, hasModule)} />
       </section>
 
       {/* The headline snapshots side by side, so the two columns below stay
           close in height instead of one running far past the other. */}
+      {((hasModule('attendance') && data.hasAttendanceData) || (hasModule('fees') && data.hasFeeData)) && (
       <section aria-label="Snapshots" className={cn(AUTO_FIT_GRID.card, 'gap-4 lg:gap-5')}>
-        <InsightCard title="Academic performance" meta="This year">
-          <AcademicSummary summary={data?.academicSummary ?? null} />
-        </InsightCard>
-        {data?.hasAttendanceData && (
+        {hasModule('attendance') && data?.hasAttendanceData && (
           <InsightCard title="Attendance today" meta={`${attendanceTotal} marked`}>
             <AttendanceBreakdown present={data.attendanceToday?.present ?? 0} absent={data.attendanceToday?.absent ?? 0} late={data.attendanceToday?.late ?? 0} excused={data.attendanceToday?.excused ?? 0} />
           </InsightCard>
         )}
-        {data?.hasFeeData && (
+        {hasModule('fees') && data?.hasFeeData && (
           <InsightCard title="Fee collection" meta="Current term">
             <FinanceSnapshot collected={data.financeSummary?.totalCollected ?? 0} unpaid={data.financeSummary?.unpaidBalance ?? 0} overdue={data.financeSummary?.overdueCount ?? 0} />
           </InsightCard>
         )}
       </section>
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-2 lg:gap-5">
@@ -181,7 +187,7 @@ function AdminDashboard({ userName }: { userName: string }) {
             <SectionTitle>Class results</SectionTitle>
             <GradeResultsCard />
           </section>
-          <InsightCard title="How classes are doing" meta={`${(data?.classPerformance ?? []).filter(c => c.markCount > 0).length} with marks`} action={{ label: 'Analytics', href: '/dashboard/analytics' }}>
+          <InsightCard title="How classes are doing" meta={`${(data?.classPerformance ?? []).filter(c => c.markCount > 0).length} with marks`} action={hasModule('analytics') ? { label: 'Analytics', href: '/dashboard/analytics' } : undefined}>
             <ClassPerformanceList classes={data?.classPerformance ?? []} passMark={data?.academicSummary?.passMark ?? 50} />
           </InsightCard>
         </div>
@@ -370,7 +376,7 @@ function FinanceSnapshot({ collected, unpaid, overdue }: { collected: number; un
  */
 function AcademicSummary({ summary }: { summary: DashboardData['academicSummary'] | null }) {
   if (!summary || summary.markCount === 0 || summary.passRate == null) {
-    return <div className="py-6 text-center text-sm italic text-muted-foreground">No exam data yet</div>;
+    return <div className="py-6 text-center text-sm italic text-blue-100">Once marks are entered, your school average and pass rate will appear here.</div>;
   }
 
   const { passRate, recentAvg, passMark, markCount } = summary;
@@ -386,21 +392,21 @@ function AcademicSummary({ summary }: { summary: DashboardData['academicSummary'
   return (
     <div>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="text-3xl font-bold leading-none tracking-tight text-foreground sm:text-4xl">{passRate}%</span>
-        <span className="text-xs text-muted-foreground">of marks at or above {passMark}%</span>
+        <span className="text-3xl font-bold leading-none tracking-tight text-white sm:text-5xl">{passRate}%</span>
+        <span className="text-xs text-blue-100">of marks at or above {passMark}%</span>
       </div>
 
-      <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full" style={{ background: `color-mix(in srgb, ${tone} 18%, transparent)` }}>
-        <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.min(passRate, 100)}%`, background: tone }} />
+      <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full" style={{ background: "#ffffff30" }}>
+        <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.min(passRate, 100)}%`, background: "#5eead4" }} />
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: tone }} />
-          <span className="text-xs font-medium text-foreground">{label}</span>
+          <span className="text-xs font-medium text-white">{label}</span>
         </span>
         {recentAvg != null && (
-          <span className="text-xs text-muted-foreground">
+          <span className="text-xs text-blue-100">
             {recentAvg}% average across {markCount.toLocaleString()} mark{markCount === 1 ? '' : 's'}
           </span>
         )}
