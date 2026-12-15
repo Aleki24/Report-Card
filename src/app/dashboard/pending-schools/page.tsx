@@ -66,7 +66,7 @@ export default function PendingSchoolsPage() {
         hue="amber"
         description="New schools stay locked until you approve them. You're also told by email, SMS and WhatsApp when one asks."
         action={<div className="flex flex-wrap gap-2">
-          <Link href={PLATFORM_BILLING_PATH} className="btn-secondary">School billing</Link>
+          <Link href={PLATFORM_BILLING_PATH} className="btn-secondary">Owner dashboard</Link>
           {state.status === 'ready' && <button type="button" className="btn-secondary" onClick={() => void reload()}><RotateCcw className="size-4" aria-hidden />Refresh</button>}
         </div>}
       />

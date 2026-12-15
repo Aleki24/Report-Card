@@ -11,8 +11,8 @@ import { LoadError } from '@/components/ui/LoadError';
 import { StatusPill } from '@/components/billing/SubscriptionTab';
 import { jsonBody, requestJson } from '@/lib/api-error-message';
 import { formatIsoDate } from '@/lib/dates';
-import { formatKes } from '@/lib/pricing';
-import { PLATFORM_BILLING_URL, type InvoiceAction, type PaymentInstructions, type PlatformSchoolBilling, type SchoolInvoice } from '@/lib/school-billing';
+import { formatKes, PRICE_PER_TERM } from '@/lib/pricing';
+import { ownerTotals, ownerFilters, accountsCsv, filterSchools, roleName, PLATFORM_BILLING_URL, type InvoiceAction, type PaymentInstructions, type PlatformSchoolBilling, type SchoolInvoice } from '@/lib/school-billing';
 
 interface Data { schools: PlatformSchoolBilling[]; instructions: PaymentInstructions }
 type Load = { state: 'loading' } | { state: 'ready'; data: Data } | { state: 'error'; message: string } | { state: 'forbidden' };
@@ -65,9 +65,9 @@ function SchoolRow({ school, onDone }: { school: PlatformSchoolBilling; onDone: 
         finally { setBusy(false); }
     };
     return (
-        <li className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
+        <li className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
             <div className="flex flex-wrap items-center gap-2">
-                <h3 className="min-w-0 flex-1 truncate text-sm font-bold">{school.schoolName}</h3>
+                <h3 className="min-w-0 flex-1 break-words text-base font-bold">{school.schoolName}</h3>
                 <StatusPill state={school.state} />
             </div>
             <p className="text-sm text-muted-foreground">
@@ -76,20 +76,32 @@ function SchoolRow({ school, onDone }: { school: PlatformSchoolBilling; onDone: 
             </p>
             {invoice?.status === 'DUE' && !paying && (
                 <div className="flex flex-wrap gap-2">
-                    <Button size="sm" onClick={() => setPaying(true)}>Mark paid</Button>
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void act({ action: 'waive' }, 'Waived.')}>Waive</Button>
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act({ action: 'void' }, 'Voided.')}>Void</Button>
+                    <Button size="sm" onClick={() => setPaying(true)}>Review payment</Button>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => window.confirm('Waive this invoice without payment?') && void act({ action: 'waive' }, 'Waived.')}>Waive</Button>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => window.confirm('Void this invoice? It will not be automatically reissued.') && void act({ action: 'void' }, 'Voided.')}>Void</Button>
                 </div>
             )}
-            {paying && invoice && (
-                <div className="grid gap-2 rounded-xl bg-muted/40 p-3 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
+            {paying && invoice?.status === 'DUE' && (
+                <p className="text-sm text-muted-foreground">Verify receipt of {formatKes(invoice.amount)} for {invoice.label} before confirming.</p>
+            )}
+            {paying && invoice?.status === 'DUE' && (
+                <div className="grid gap-2 rounded-xl bg-muted/40 p-3 lg:grid-cols-[minmax(0,1fr)_9rem_auto] sm:items-end">
                     <FormField label="M-Pesa code or bank reference" htmlFor={`ref-${invoice.id}`}><InputField id={`ref-${invoice.id}`} value={ref} onChange={e => setRef(e.target.value)} autoFocus /></FormField>
                     <FormField label="Amount (KES)" htmlFor={`amt-${invoice.id}`}><InputField id={`amt-${invoice.id}`} inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value.replace(/[^0-9]/g, ''))} /></FormField>
                     <div className="flex gap-2">
                         <Button variant="ghost" onClick={() => setPaying(false)}>Cancel</Button>
-                        <Button disabled={busy || ref.trim().length < 3 || !(Number(amount) > 0)} onClick={() => void act({ action: 'paid', payment_ref: ref.trim(), amount: Number(amount) || 0 }, 'Marked paid.')}>Save</Button>
+                        <Button disabled={busy || ref.trim().length < 3 || Number(amount) !== invoice.amount} onClick={() => void act({ action: 'paid', payment_ref: ref.trim(), amount: Number(amount) || 0 }, 'Marked paid.')}>Confirm paid</Button>
                     </div>
                 </div>
+            )}
+            {school.invoices.length > 0 && (
+                <details className="border-t border-border pt-2 text-sm">
+                    <summary className="cursor-pointer font-semibold text-primary">Invoice history ({school.invoices.length})</summary>
+                    {school.invoices.map(i => <div key={i.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 p-3">
+                        <span>{i.label} · {formatKes(i.paidAmount ?? i.amount)} · {i.status}</span>
+                        <span className="break-all text-xs text-muted-foreground">{i.paymentRef} {i.paidAt?.slice(0,10)}</span>
+                    </div>)}
+                </details>
             )}
         </li>
     );
@@ -111,23 +123,65 @@ export default function PlatformBillingPage() {
     }, []);
     useEffect(() => { void reload(); }, [reload]);
 
-    const due = load.state === 'ready' ? load.data.schools.filter(s => s.state.kind === 'due' || s.state.kind === 'overdue' || s.state.kind === 'locked') : [];
-    const owed = due.reduce((n, s) => n + (s.state.kind === 'none' ? 0 : s.state.invoice.amount), 0);
-
+    const [search, setSearch] = useState('');
+    const [filter, setFilter] = useState('all');
+    const [tab, setTab] = useState('Subscriptions');
+    const schools = load.state === 'ready' ? load.data.schools : [];
+    const results = filterSchools(schools, search, filter);
+    const summary = ownerTotals(schools);
+    const download = () => {
+        const url = URL.createObjectURL(new Blob(['\uFEFF', accountsCsv(results)], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'Skulbase-user-report.csv';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
     return (
         <div className="mx-auto w-full max-w-7xl pb-10">
-            <PageHeader title="School billing" eyebrow="Platform" icon={Receipt} hue="emerald"
+            <PageHeader title="Owner dashboard" eyebrow="Skulbase" icon={Receipt} hue="emerald"
                 action={<Link href="/dashboard/pending-schools" className="btn-secondary h-9">Pending schools</Link>} />
             {load.state === 'loading' && <div className="skeleton-bone h-64 rounded-2xl" />}
             {load.state === 'forbidden' && <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Only the platform owner can see this.</p>}
             {load.state === 'error' && <LoadError title="Couldn't load billing" message={load.message} onRetry={() => void reload()} />}
             {load.state === 'ready' && (
                 <div className="flex flex-col gap-4">
-                    <PaymentDetails initial={load.data.instructions} onSaved={() => void reload()} />
-                    <p className="text-sm"><span className="font-semibold">{due.length} unpaid</span> · {formatKes(owed)} owed</p>
-                    <ul className="grid gap-3 md:grid-cols-2">
-                        {load.data.schools.map(s => <SchoolRow key={s.schoolId} school={s} onDone={() => void reload()} />)}
-                    </ul>
+                    <section className="rounded-2xl bg-linear-to-br from-[#131c81] via-[#134bdf] to-[#082387] p-5 text-white sm:p-6">
+                        <p className="text-sm">{formatKes(PRICE_PER_TERM)} per school · Due at term opening · 14 days before read-only access</p>
+                        <div className="mt-5 grid grid-cols-2 gap-5 lg:grid-cols-4">
+                            {[[schools.length,'Approved schools'],[summary.users,'User accounts'],[formatKes(summary.collected),'Collected to date'],[formatKes(summary.owed),summary.unpaid + ' unpaid schools']].map(([value,label]) =>
+                                <div key={label}><p className="text-sm text-white/85">{label}</p><p className="mt-1 text-xl font-bold sm:text-2xl">{value}</p></div>)}
+                        </div>
+                    </section>
+                    <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1">
+                        {['Subscriptions','Users','Payment details'].map(t =>
+                            <button key={t} type="button" aria-pressed={tab===t} onClick={() => setTab(t)}
+                                className={'min-h-11 grow rounded-lg px-3 text-sm font-semibold ' + (tab===t ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>{t}</button>)}
+                    </div>
+                    {tab === 'Payment details' ? <PaymentDetails initial={load.data.instructions} onSaved={() => void reload()} /> : <>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <input type="search" aria-label="Search schools" placeholder="Search schools" className="min-h-11 min-w-0 grow rounded-xl border border-border bg-card px-3 text-sm" value={search} onChange={e => setSearch(e.target.value)} />
+                            <select aria-label="Subscription status" className="min-h-11 rounded-xl border border-border bg-card px-3 text-sm" value={filter} onChange={e=>setFilter(e.target.value)}>
+                                {ownerFilters.map(f=><option key={f.value} value={f.value}>{f.label}</option>)}
+                            </select>
+                            {tab === 'Users' && <Button disabled={!results.length} onClick={download}>Download CSV</Button>}
+                            <Button variant="outline" onClick={() => void reload()}>Refresh</Button>
+                        </div>
+                        <p className="text-sm text-muted-foreground">{results.length} of {schools.length} schools · {tab === 'Users' ? ownerTotals(results).active + ' active accounts in selection' : 'Oldest unpaid invoice shown first'}</p>
+                        {!results.length && <p className="rounded-xl bg-card p-6 text-center text-sm">No matching schools.</p>}
+                        {tab === 'Subscriptions' ? <ul className="grid gap-3">
+                            {results.map(s => <SchoolRow key={s.schoolId + (s.state.kind === 'none' ? '' : s.state.invoice.id)} school={s} onDone={() => void reload()} />)}
+                        </ul> : <div className="grid items-start gap-4 lg:grid-cols-2">
+                            {results.map(s => <section key={s.schoolId} className="min-w-0 rounded-2xl border border-border bg-card p-4 shadow-sm">
+                                <h2 className="break-words font-bold">{s.schoolName}</h2>
+                                <p className="mt-1 text-sm text-muted-foreground">{ownerTotals([s]).users} accounts · {s.learners} enrolled learners</p>
+                                <table className="mt-3 w-full text-right text-xs sm:text-sm"><thead><tr><th className="py-2 text-left">Role</th><th>Active</th><th>Inactive</th><th>Total</th></tr></thead>
+                                    <tbody>{s.accounts?.map(a=><tr className="border-t border-border" key={a.role}><td className="py-2 text-left">{roleName(a.role)}</td><td>{a.active}</td><td>{a.total-a.active}</td><td>{a.total}</td></tr>)}</tbody>
+                                </table>
+                                {!s.accounts?.length && <p className="py-2 text-sm">No accounts yet.</p>}
+                            </section>)}
+                        </div>}
+                    </>}
                 </div>
             )}
         </div>

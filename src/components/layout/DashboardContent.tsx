@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { useUser, UserButton } from '@clerk/nextjs';
+import { BILLING_OWNER_EMAIL, PLATFORM_BILLING_PATH } from '@/lib/school-billing';
 import { usePathname, useRouter } from 'next/navigation';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { useAuth } from '@/components/AuthProvider';
@@ -17,6 +20,10 @@ const COLLAPSE_KEY = 'sidebar-collapsed';
 export default function DashboardContent({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const pathname = usePathname();
+    const { user } = useUser();
+    const ownerPage = pathname === PLATFORM_BILLING_PATH || pathname === '/dashboard/pending-schools';
+    const ownerShortcut = user?.emailAddresses.some(a => a.emailAddress.toLowerCase() === BILLING_OWNER_EMAIL && a.verification?.status === 'verified')
+        && !ownerPage ? <Link href={PLATFORM_BILLING_PATH} className="mx-auto mb-4 flex w-full max-w-7xl items-center justify-between gap-3 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground">Owner dashboard <span>Subscriptions &amp; users →</span></Link> : null;
     const [collapsed, setCollapsedState] = useState(true);
     const { profile, role, schoolOnboardingCompleted, loading, can, hasModule, studentRecordMissing } = useAuth();
 
@@ -42,17 +49,28 @@ export default function DashboardContent({ children }: { children: React.ReactNo
     const isForbiddenPath = !loading && !!role && !needsSchoolSetup && !canAccessPath(pathname, { role, can, hasModule });
 
     React.useEffect(() => {
+        if (ownerPage) return;
         if (!loading && needsSchoolSetup && pathname !== '/dashboard/onboarding') {
             router.push('/dashboard/onboarding');
         } else if (isForbiddenPath) {
             router.replace(homePathForRole(role));
         }
-    }, [loading, needsSchoolSetup, isForbiddenPath, pathname, role, router]);
+    }, [loading, needsSchoolSetup, isForbiddenPath, pathname, role, router, ownerPage]);
+
+    if (ownerPage && (needsSchoolSetup || !role)) {
+        return <main className="school-workspace min-h-screen bg-background p-4 sm:p-8">
+            <div className="mx-auto mb-5 flex max-w-7xl items-center justify-between">
+                <Link className="text-sm text-primary" href="/dashboard/onboarding">School setup</Link>
+                <UserButton />
+            </div>
+            {children}
+        </main>;
+    }
 
     // Don't render sidebar and header if on onboarding page
     // (Its controls stay usable in preview: joining with an invite code is allowed.)
     if (pathname === '/dashboard/onboarding') {
-        return <main data-preview-allow>{children}</main>;
+        return <main data-preview-allow>{ownerShortcut}{children}</main>;
     }
 
     return (
@@ -63,7 +81,7 @@ export default function DashboardContent({ children }: { children: React.ReactNo
                 '--sidebar-width': `${sidebarWidth}px`,
                 display: 'flex', flexDirection: 'column',
             } as React.CSSProperties}>
-                <div className="mx-auto w-full max-w-7xl empty:hidden"><PreviewBanner /><OwnerPendingNotice /><BillingNotice /></div>
+                <div className="mx-auto w-full max-w-7xl empty:hidden"><PreviewBanner />{pathname === '/dashboard' && ownerShortcut}<OwnerPendingNotice /><BillingNotice /></div>
                 {isForbiddenPath
                     ? <ContentSkeleton />
                     : role === 'STUDENT' && studentRecordMissing ? <StudentRecordMissing /> : children}

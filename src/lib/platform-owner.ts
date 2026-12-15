@@ -1,3 +1,4 @@
+import { BILLING_OWNER_EMAIL } from '@/lib/school-billing';
 import { createClerkClient } from '@clerk/nextjs/server';
 import { platformOwnerEmails } from '@/lib/school-approval';
 
@@ -45,6 +46,14 @@ export async function requirePlatformOwner(): Promise<string> {
     const { HttpError } = await import('@/lib/platform/access');
     const { userId } = await auth();
     if (!userId) throw new HttpError(401, 'Unauthorized');
-    if (!(await isPlatformOwner(userId))) throw new HttpError(403, 'Only the platform owner can do this.');
+    // Billing and cross-school reports belong to the verified billing owner.
+    // The wider onboarding notification list does not confer financial access.
+    const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
+    const user = await clerk.users.getUser(userId);
+    const verified = user.emailAddresses.some(address =>
+        address.emailAddress.trim().toLowerCase() === BILLING_OWNER_EMAIL
+        && address.verification?.status === 'verified'
+        && provesInbox(address.verification.strategy));
+    if (!verified) throw new HttpError(403, 'Only the subscription owner can do this.');
     return userId;
 }
