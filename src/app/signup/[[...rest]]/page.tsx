@@ -33,8 +33,12 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
+  const [recovery, setRecovery] = useState<string | null>(null);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || recovery) return;
+    let created = false;
     setLoading(true);
 
     try {
@@ -52,10 +56,16 @@ export default function SignupPage() {
       const data = await res.json();
 
       if (!res.ok) {
+        if (res.status === 409) {
+          setRecovery('This email already has an account. Sign in or reset your password to continue.');
+          setPassword('');
+          return;
+        }
         toast.error(data.error || 'Failed to create account.');
         return;
       }
 
+      created = true;
       if (!isLoaded || !signIn) {
         // Account was created successfully on the backend, but we can't auto-login.
         // Redirect them to the login page to complete the process.
@@ -64,7 +74,7 @@ export default function SignupPage() {
       }
 
       const result = await signIn.create({
-        identifier: email,
+        identifier: email.trim(),
         password,
       });
 
@@ -78,6 +88,11 @@ export default function SignupPage() {
         router.push('/login?created=1');
       }
     } catch (err) {
+      if (created) {
+        setPassword('');
+        setRecovery('Your account was created. Sign in to finish school setup, or reset your password if it was rejected.');
+        return;
+      }
       const message = isClerkAPIResponseError(err)
         ? err.errors[0]?.longMessage || err.errors[0]?.message
         : err instanceof Error ? err.message : undefined;
@@ -154,25 +169,35 @@ export default function SignupPage() {
 
           <div className="flex flex-col gap-2">
             <label htmlFor="email" className={AUTH_LABEL}>Email</label>
-            <input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@school.com" autoComplete="email" required className={AUTH_INPUT} />
+            <input id="email" type="email" value={email} onChange={e => { setEmail(e.target.value); setRecovery(null); }} placeholder="you@school.com" autoComplete="email" required className={AUTH_INPUT} />
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label htmlFor="password" className={AUTH_LABEL}>Password</label>
-            <PasswordInput
-              id="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder="At least 8 characters"
-              autoComplete="new-password"
-              required
-              minLength={8}
-            />
-          </div>
+          {recovery ? (
+            <div role="status" className="flex flex-col gap-3 text-sm">
+              <p>{recovery}</p>
+              <Link href="/login" className={AUTH_PRIMARY_BUTTON}>Sign in</Link>
+              <Link href="/forgot-password" className={AUTH_LINK}>Reset password</Link>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-col gap-2">
+                <label htmlFor="password" className={AUTH_LABEL}>Password</label>
+                <PasswordInput
+                  id="password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                />
+              </div>
 
-          <button type="submit" disabled={loading} className={AUTH_PRIMARY_BUTTON}>
-            {loading ? <Loader2 className="size-5 animate-spin" aria-label="Creating account" /> : <><UserPlus className="size-4" aria-hidden />Create Account</>}
-          </button>
+              <button type="submit" disabled={loading} className={AUTH_PRIMARY_BUTTON}>
+                {loading ? <Loader2 className="size-5 animate-spin" aria-label="Creating account" /> : <><UserPlus className="size-4" aria-hidden />Create Account</>}
+              </button>
+            </>
+          )}
 
           <AuthDivider />
 

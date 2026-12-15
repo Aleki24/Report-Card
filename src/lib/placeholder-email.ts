@@ -15,3 +15,8 @@ export function placeholderEmailFor(username: string, schoolName: string | null 
   const schoolSlug = (schoolName || 'school').toLowerCase().replace(/[^a-z0-9]/g, '');
   return `${username}@${schoolSlug}.school.local`;
 }
+
+/** Admission numbers are school-specific. Use the new user UUID for global uniqueness. */
+export function studentPlaceholderEmail(userId: string): string {
+  return `${userId}@student.local`;
+}
