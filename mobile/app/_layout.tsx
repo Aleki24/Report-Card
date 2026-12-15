@@ -93,7 +93,7 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
 function RoleGate() {
     const { user } = useUser();
     const [setup, setSetup] = useState(false);
-    const owner = user?.emailAddresses.some(a => a.emailAddress.toLowerCase() === BILLING_OWNER_EMAIL && a.verification?.status === 'verified');
+    const owner = user?.primaryEmailAddress?.emailAddress.toLowerCase() === BILLING_OWNER_EMAIL;
     const styles = useStyles();
     const { loading, error, deactivated, role, needsOnboarding, studentRecordMissing, reload } = useCurrentUser();
 
