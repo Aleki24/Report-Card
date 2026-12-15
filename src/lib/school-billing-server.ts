@@ -1,15 +1,10 @@
-/**
- * Skulbase billing schools, on the server: each school's invoice for the
- * term it is in is made the first time anyone asks (no scheduled job), at the
- * one Skulbase price. Whether a school is
- * read-only is read from its unpaid invoices.
- */
+/** Scheduled at opening in Nairobi, with a fallback on billing access. */
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
 import { schoolToday } from '@/lib/dates';
 import { HttpError } from '@/lib/platform/access';
 import { PLAN_NAME, PRICE_PER_TERM } from '@/lib/pricing';
 import {
-    DAYS_TO_PAY, READ_ONLY_MESSAGE, addIsoDays, billingState, lockDateOf, paymentInstructionsSchema,
+    openingTerm, READ_ONLY_MESSAGE, billingState, lockDateOf, paymentInstructionsSchema,
     type InvoiceAction, type PaymentInstructions, type PlatformSchoolBilling, type SchoolInvoice,
 } from '@/lib/school-billing';
 
@@ -37,7 +32,7 @@ async function activeLearners(schoolId: string): Promise<number> {
     return count ?? 0;
 }
 
-/** The term the school is in: the one marked current, else the latest that has started. */
+/** The term the school is in: calendar dates take precedence over stale current flags. */
 async function currentTerm(schoolId: string): Promise<{ name: string; start: string; end: string; year: string | null } | null> {
     const today = schoolToday();
     const { data, error } = await db().from('terms')
@@ -46,7 +41,7 @@ async function currentTerm(schoolId: string): Promise<{ name: string; start: str
         .order('start_date', { ascending: false });
     if (error) throw error;
     const rows = (data ?? []).filter(t => t.start_date && t.end_date);
-    const term = rows.find(t => t.is_current) ?? rows.find(t => (t.start_date as string) <= today);
+    const term = openingTerm(rows, today);
     if (!term) return null;
     const year = (Array.isArray(term.year) ? term.year[0] : term.year) as { name?: string } | null;
     return { name: term.name as string, start: term.start_date as string, end: term.end_date as string, year: year?.name ?? null };
@@ -61,13 +56,13 @@ async function listInvoices(schoolId: string): Promise<SchoolInvoice[]> {
 /**
  * The invoice for the term the school is in, made if it has none: nothing
  * when a live invoice (a term's or a year's) already covers the term's first
- * day. The school's first invoice ever is free.
+ * day. An explicitly voided term stays void.
  */
 export async function ensureCurrentInvoice(schoolId: string): Promise<void> {
     const term = await currentTerm(schoolId);
     if (!term) return;
     const { data: covering, error } = await db().from('school_invoices').select('id')
-        .eq('school_id', schoolId).neq('status', 'VOID')
+        .eq('school_id', schoolId).or(`status.neq.VOID,period_start.eq.${term.start}`)
         .lte('period_start', term.start).gte('period_end', term.start).limit(1);
     if (error) {
         if (missingTable(error)) return;
@@ -86,7 +81,7 @@ export async function ensureCurrentInvoice(schoolId: string): Promise<void> {
         plan: PLAN_NAME,
         amount: PRICE_PER_TERM,
         status: 'DUE',
-        due_date: addIsoDays(term.start > today ? term.start : today, DAYS_TO_PAY),
+        due_date: today,
     });
     // Two requests at once: the second finds the live invoice the first made.
     if (insertError && insertError.code !== '23505') throw insertError;
@@ -130,27 +125,41 @@ export async function assertSchoolWritable(schoolId: string): Promise<void> {
 
 /** Every approved school with its invoices, for the platform owner; current invoices made first. */
 export async function allSchoolsBilling(): Promise<PlatformSchoolBilling[]> {
+    const counts = new Map<string, NonNullable<PlatformSchoolBilling['accounts']>>();
+    for (let offset = 0; ; offset += 500) {
+        const { data, error } = await db().rpc('owner_account_counts').order('school_id').order('account_role').range(offset, offset + 499);
+        if (error) throw error;
+        for (const row of data ?? []) {
+            const rows = counts.get(row.school_id) ?? [];
+            rows.push({ role: row.account_role, total: Number(row.total), active: Number(row.active) });
+            counts.set(row.school_id, rows);
+        }
+        if ((data ?? []).length < 500) break;
+    }
     const { data: schools, error } = await db().from('schools').select('id, name').eq('approval_status', 'APPROVED').order('name');
     if (error) throw error;
     const today = schoolToday();
     return Promise.all((schools ?? []).map(async s => {
         const id = s.id as string;
         const [{ invoices }, learners] = await Promise.all([schoolBilling(id), activeLearners(id)]);
-        return { schoolId: id, schoolName: s.name as string, learners, invoices, state: billingState(invoices, today) };
+        return { schoolId: id, schoolName: s.name as string, learners, accounts: counts.get(id) ?? [], invoices, state: billingState(invoices, today) };
     }));
 }
 
 /** The owner's decision on an invoice: paid (with the M-Pesa or bank reference), voided, or waived. */
 export async function actOnInvoice(invoiceId: string, action: InvoiceAction, ownerId: string): Promise<void> {
-    const { data, error } = await db().from('school_invoices').select('id, status').eq('id', invoiceId).maybeSingle();
+    const { data, error } = await db().from('school_invoices').select('id, status, amount').eq('id', invoiceId).maybeSingle();
     if (error) throw error;
     if (!data) throw new HttpError(404, 'No such invoice.');
-    if (data.status === 'VOID') throw new HttpError(400, 'This invoice was voided.');
+    if (data.status !== 'DUE') throw new HttpError(409, 'This invoice was already processed. Refresh the page.');
+    if (action.action === 'paid' && action.amount !== data.amount) throw new HttpError(400, 'Confirm the exact invoice amount before marking it paid.');
     const patch = action.action === 'paid'
         ? { status: 'PAID', payment_ref: action.payment_ref.toUpperCase(), paid_amount: action.amount, paid_at: new Date().toISOString(), confirmed_by: ownerId }
         : action.action === 'waive'
             ? { status: 'FREE', note: action.note ?? 'Waived', confirmed_by: ownerId }
             : { status: 'VOID', note: action.note ?? 'Voided', confirmed_by: ownerId };
-    const { error: updateError } = await db().from('school_invoices').update(patch).eq('id', invoiceId);
+    const { data: updated, error: updateError } = await db().from('school_invoices').update(patch).eq('id', invoiceId).eq('status', 'DUE').select('id').maybeSingle();
+    if (updateError?.code === '23505') throw new HttpError(409, 'That payment reference was already used.');
     if (updateError) throw updateError;
+    if (!updated) throw new HttpError(409, 'This invoice was already processed. Refresh the page.');
 }

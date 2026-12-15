@@ -2,8 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ChevronRight, Hourglass, Receipt } from 'lucide-react-native';
-import { PLATFORM_BILLING_URL, type PlatformSchoolBilling } from '@shared/school-billing';
-import { formatKes } from '@shared/pricing';
+import { PLATFORM_BILLING_URL } from '@shared/school-billing';
 import { PENDING_SCHOOLS_URL, type PendingSchool } from '@shared/pending-schools';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { fonts, radius, spacing, makeStyles, useTheme } from '@/lib/theme';
@@ -50,10 +49,8 @@ export function PlatformBillingNotice() {
     const { colors } = useTheme();
     const styles = useStyles();
     const router = useRouter();
-    const { data } = useApiQuery<{ schools: PlatformSchoolBilling[] }>(PLATFORM_BILLING_URL);
+    const { data } = useApiQuery<boolean>(PLATFORM_BILLING_URL + '?access', { private: true });
     if (!data) return null;
-    const unpaid = data.schools.filter((s) => s.state.kind === 'due' || s.state.kind === 'overdue' || s.state.kind === 'locked');
-    const owed = unpaid.reduce((n, s) => n + (s.state.kind === 'none' ? 0 : s.state.invoice.amount), 0);
     return (
         <Pressable
             onPress={() => router.push('/staff/platform-billing')}
@@ -62,8 +59,8 @@ export function PlatformBillingNotice() {
         >
             <View style={[styles.icon, styles.billingIcon]}><Receipt size={16} color={colors.success} /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.title}>School billing</Text>
-                <Text style={styles.names} numberOfLines={1}>{unpaid.length > 0 ? `${unpaid.length} unpaid · ${formatKes(owed)} owed` : 'Every school is paid up'}</Text>
+                <Text style={styles.title}>Owner dashboard</Text>
+                <Text style={styles.names} numberOfLines={1}>Subscriptions and user reports</Text>
             </View>
             <ChevronRight size={16} color={colors.primary} />
         </Pressable>

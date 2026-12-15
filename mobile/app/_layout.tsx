@@ -1,4 +1,4 @@
-import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
+import { ClerkProvider, useAuth, useUser } from '@clerk/clerk-expo';
 import { useSignOut } from '@/lib/useSignOut';
 import { tokenCache } from '@clerk/clerk-expo/token-cache';
 import { resourceCache } from '@clerk/clerk-expo/resource-cache';
@@ -18,6 +18,8 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { UserProvider, useCurrentUser } from '@/lib/UserContext';
 import { ToastProvider } from '@/components/Toast';
 import { FileViewerProvider } from '@/components/FileViewer';
+import { BILLING_OWNER_EMAIL } from '@shared/school-billing';
+import { OwnerDashboard } from '@/components/platform/OwnerDashboard';
 import { Onboarding } from '@/components/Onboarding';
 import { ErrorBanner } from '@/components/ui';
 import { BrandLoader } from '@/components/Loader';
@@ -89,6 +91,9 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
 }
 
 function RoleGate() {
+    const { user } = useUser();
+    const [setup, setSetup] = useState(false);
+    const owner = user?.emailAddresses.some(a => a.emailAddress.toLowerCase() === BILLING_OWNER_EMAIL && a.verification?.status === 'verified');
     const styles = useStyles();
     const { loading, error, deactivated, role, needsOnboarding, studentRecordMissing, reload } = useCurrentUser();
 
@@ -100,6 +105,13 @@ function RoleGate() {
 
     if (deactivated) {
         return <UnsupportedAccountScreen title="Account deactivated" reason={error ?? 'Your account has been deactivated. Please contact your administrator.'} />;
+    }
+
+    if (owner && !setup && (needsOnboarding || !role || !isRoleIn(role, SUPPORTED_ROLES) || error)) {
+        return <OwnerDashboard controls={<>
+            <Pressable accessibilityRole="button" onPress={() => setSetup(true)}><Text style={styles.ownerLink}>School setup</Text></Pressable>
+            <SignOutButton />
+        </>} />;
     }
 
     if (error) {
@@ -242,6 +254,7 @@ const useStyles = makeStyles((colors) => ({
     centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, backgroundColor: colors.background, gap: spacing.md },
     title: { fontSize: 18, fontFamily: fonts.display, color: colors.foreground },
     body: { fontFamily: fonts.regular, fontSize: 13, color: colors.muted, textAlign: 'center' },
+    ownerLink: { color: colors.primary, paddingVertical: 12, fontFamily: fonts.semibold },
     signOutButton: { borderWidth: 1, borderColor: colors.danger, borderRadius: radius.md, paddingVertical: 12, paddingHorizontal: spacing.xl, marginTop: spacing.md },
     signOutText: { color: colors.danger, fontFamily: fonts.bold },
     errorScroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, backgroundColor: colors.background, gap: spacing.md },

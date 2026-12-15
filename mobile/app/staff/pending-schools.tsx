@@ -63,7 +63,7 @@ export default function PendingSchoolsScreen() {
             <BackLink />
             <ScreenHeader title="School requests" />
             <ButtonRow>
-                <Button size="sm" variant="secondary" label="School billing" onPress={() => router.push('/staff/platform-billing')} />
+                <Button size="sm" variant="secondary" label="Owner dashboard" onPress={() => router.push('/staff/platform-billing')} />
             </ButtonRow>
             {error ? (
                 <ErrorBanner message={error} onRetry={refresh} />

@@ -2,19 +2,18 @@
  * Skulbase billing a school, client-safe: the shapes the screens use and the
  * rules for where a school stands. Server work is in school-billing-server.
  *
- * A term's invoice is due 14 days after it is made (or after the term opens,
- * whichever is later). Unpaid 14 days past that, the school goes read-only:
+ * A term's invoice is due when the term opens or when the school joins.
+ * Unpaid 14 days later, the school goes read-only:
  * it can still see and download everything, but cannot add or change records
  * until it pays.
  */
 import { z } from 'zod';
 
+export const BILLING_OWNER_EMAIL = 'alexotieno293@gmail.com';
 export const BILLING_URL = '/api/school/billing';
 export const PLATFORM_BILLING_URL = '/api/platform/billing';
 export const PLATFORM_BILLING_PATH = '/dashboard/platform-billing';
 
-/** Days from the invoice to its due date. */
-export const DAYS_TO_PAY = 14;
 /** Days past the due date before the school goes read-only. */
 export const GRACE_DAYS = 14;
 
@@ -101,6 +100,7 @@ export interface PlatformSchoolBilling {
     schoolId: string;
     schoolName: string;
     learners: number;
+    accounts?: AccountCount[];
     state: BillingState;
     invoices: SchoolInvoice[];
 }
@@ -126,3 +126,45 @@ export const STATE_COPY: Record<BillingState['kind'], { label: string; tone: 'go
     overdue: { label: 'Overdue', tone: 'bad' },
     locked: { label: 'Read-only', tone: 'bad' },
 };
+
+export type AccountCount = { role: string; total: number; active: number };
+export const ownerFilters = [
+    {value:'all',label:'All schools'}, {value:'unpaid',label:'Unpaid'}, {value:'overdue',label:'Overdue'},
+    {value:'locked',label:'Read-only'}, {value:'paid',label:'Paid'}, {value:'free',label:'No charge'}, {value:'none',label:'No invoice'},
+] as const;
+
+export function filterSchools(schools: PlatformSchoolBilling[], search: string, filter: string) {
+    const q = search.trim().toLowerCase();
+    return schools.filter(s => s.schoolName.toLowerCase().includes(q) &&
+        (filter === 'all' || filter === s.state.kind ||
+        (filter === 'unpaid' && s.invoices.some(i => i.status === 'DUE'))));
+}
+
+export function ownerTotals(schools: PlatformSchoolBilling[]) {
+    const invoices = schools.flatMap(s => s.invoices);
+    const accounts = schools.flatMap(s => s.accounts ?? []);
+    return {
+        owed: invoices.reduce((n,i) => n + (i.status === 'DUE' ? i.amount : 0), 0),
+        collected: invoices.reduce((n,i) => n + (i.status === 'PAID' ? i.paidAmount ?? i.amount : 0), 0),
+        unpaid: schools.filter(s => s.invoices.some(i => i.status === 'DUE')).length,
+        users: accounts.reduce((n,a) => n + a.total, 0),
+        active: accounts.reduce((n,a) => n + a.active, 0),
+    };
+}
+
+export const roleName = (role: string) => role.toLowerCase().replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
+
+export function accountsCsv(schools: PlatformSchoolBilling[]) {
+    const rows: (string | number)[][] = [['School','Role','Total accounts','Active','Inactive']];
+    for (const s of schools) {
+        if (!s.accounts?.length) rows.push([s.schoolName,'No accounts',0,0,0]);
+        for (const a of s.accounts ?? []) rows.push([s.schoolName,roleName(a.role),a.total,a.active,a.total-a.active]);
+    }
+    const quote = (v: string | number) => '"' + String(v).replace(/^(?=\s*[=+@-])/, "'").replaceAll('"','""') + '"';
+    return rows.map(row => row.map(quote).join(',')).join('\r\n');
+}
+
+export function openingTerm<T extends {start_date: string; end_date: string}>(rows: T[], today: string) {
+    return rows.filter(t => t.start_date <= today && t.end_date >= today)
+        .sort((a,b) => b.start_date.localeCompare(a.start_date))[0] ?? null;
+}

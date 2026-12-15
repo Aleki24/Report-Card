@@ -23,7 +23,7 @@ export interface ApiQuery<T> {
  * `{ data: T }`, which is the default; endpoints that answer with the payload
  * itself pass `raw`. A null path skips the request (for dependent queries).
  */
-export function useApiQuery<T>(path: string | null, opts?: { raw?: boolean }): ApiQuery<T> {
+export function useApiQuery<T>(path: string | null, opts?: { raw?: boolean; private?: boolean }): ApiQuery<T> {
     const api = useApi();
     const { userId } = useAuth();
     const raw = opts?.raw ?? false;
@@ -31,7 +31,7 @@ export function useApiQuery<T>(path: string | null, opts?: { raw?: boolean }): A
     // (the whole body, not its data), so it is cached under its own key: a
     // screen switching to raw, or an older bundle reading after a newer one,
     // never gets the other shape back.
-    const key = path === null ? null : cacheKey(userId, raw ? `raw:${path}` : path);
+    const key = path === null || opts?.private ? null : cacheKey(userId, raw ? `raw:${path}` : path);
     const cached = readMemory<T>(key);
     const [data, setData] = useState<T | null>(cached ?? null);
     const [loading, setLoading] = useState(path !== null && cached === undefined);
