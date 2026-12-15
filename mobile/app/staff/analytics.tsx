@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router as nav, useLocalSearchParams } from 'expo-router';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { withQuery } from '@/lib/api';
@@ -109,18 +109,23 @@ function ClassView({ streamId }: { streamId: string }) {
     if (!data) return null;
 
     const examTypes = [...new Set(data.series.filter((s) => s.term_id === data.scope.term_id).map((s) => s.exam_type))];
+    const sittings = data.series.filter(p => p.mark_count > 0 && p.term_id === data.scope.term_id);
+    const selectExam = (type: string) => {
+        setShowAll(false);
+        setExamType(type || null);
+    };
     const merit = showAll ? data.merit : data.merit.slice(0, MERIT_PREVIEW);
 
     return (
         <>
             <FilterGrid>
-                {data.terms.length > 1 ? <ChipSelect label="Term" options={data.terms.map((t) => ({ value: t.id, label: t.name }))} value={data.scope.term_id} onChange={setTermId} /> : null}
+                {data.terms.length > 1 ? <ChipSelect label="Term" options={data.terms.map((t) => ({ value: t.id, label: t.name }))} value={data.scope.term_id} onChange={(id) => { setTermId(id); selectExam(''); }} /> : null}
                 {examTypes.length > 0 ? (
                     <ChipSelect
                         label="Sitting"
                         options={[{ value: '', label: 'Whole term' }, ...examTypes.map((t) => ({ value: t, label: examTypeLabel(t) }))]}
                         value={examType ?? ''}
-                        onChange={(v) => setExamType(v || null)}
+                        onChange={selectExam}
                     />
                 ) : null}
             </FilterGrid>
@@ -136,18 +141,26 @@ function ClassView({ streamId }: { streamId: string }) {
                         <StatTile label="Subjects" value={data.summary.subject_count} />
                     </StatGrid>
 
-                    {data.series.filter(p => p.mark_count > 0).length > 1 ? (
+                    {sittings.length > 1 ? (
                         <>
                             <SectionLabel>Class average by exam</SectionLabel>
+                            <Text style={{ color: colors.muted, marginBottom: spacing.sm }}>Tap an exam to view its results.</Text>
                             <Card>
-                                {data.series.filter(p => p.mark_count > 0).map((p) => (
-                                    <View key={`${p.term_id}-${p.exam_type}`} style={styles.trendRow}>
+                                {sittings.map((p) => (
+                                    <Pressable
+                                        key={`${p.term_id}-${p.exam_type}`}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`${p.label}, average ${p.mean_percentage}%, show results`}
+                                        accessibilityState={{ selected: examType === p.exam_type }}
+                                        onPress={() => selectExam(p.exam_type)}
+                                        style={[styles.trendRow, examType === p.exam_type && { backgroundColor: colors.primarySoft }]}
+                                    >
                                         <Text style={styles.trendLabel}>{p.label}</Text>
                                         <View style={{ flex: 1 }}>
                                             <ProgressBar value={p.mean_percentage} color={colors.primary} />
                                         </View>
                                         <Text style={styles.trendValue}>{formatPercent(p.mean_percentage, 1)}</Text>
-                                    </View>
+                                    </Pressable>
                                 ))}
                             </Card>
                         </>
@@ -202,7 +215,7 @@ const useStyles = makeStyles((colors) => ({
     rate: { fontSize: 14, fontFamily: fonts.display },
     meta: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted },
     rank: { width: 28, textAlign: 'center', fontSize: 14, fontFamily: fonts.display, color: colors.muted },
-    trendRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6 },
-    trendLabel: { width: 110, fontSize: 12, fontFamily: fonts.semibold, color: colors.foreground },
+    trendRow: { minHeight: 44, borderRadius: 10, paddingHorizontal: 6, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6 },
+    trendLabel: { width: '36%', fontSize: 12, fontFamily: fonts.semibold, color: colors.foreground },
     trendValue: { width: 52, textAlign: 'right', fontSize: 12, fontFamily: fonts.bold, color: colors.foreground },
 }));

@@ -109,13 +109,15 @@ export function AdminHome({ name }: { name: string }) {
                     </Reveal>
 
                     <Reveal index={i++} style={{ marginTop: 20 }}>
-                        <InsightCard
-                            title="How classes are doing"
-                            meta={`${(data.classPerformance ?? []).filter((c) => c.markCount > 0).length} with marks · weakest first`}
-                            action={hasModule('analytics') ? { label: 'Analytics', href: '/staff/analytics' } : undefined}
-                        >
-                            <ClassPerformanceList classes={data.classPerformance ?? []} passMark={passMark} />
-                        </InsightCard>
+                        {hasModule('analytics') ? (
+                            <InsightCard
+                                title="How classes are doing"
+                                meta={`${(data.classPerformance ?? []).filter((c) => c.markCount > 0).length} with marks · weakest first`}
+                                action={{ label: 'Analytics', href: '/staff/analytics' }}
+                            >
+                                <ClassPerformanceList classes={data.classPerformance ?? []} passMark={passMark} />
+                            </InsightCard>
+                        ) : null}
                         <InsightCard title="Coming up" meta="Next three weeks" action={{ label: 'Exams', href: '/staff/exams' }}>
                             <UpcomingRounds rounds={data.upcomingRounds ?? []} />
                         </InsightCard>
@@ -124,7 +126,7 @@ export function AdminHome({ name }: { name: string }) {
                                 <AttendanceBreakdown counts={data.attendanceToday} />
                             </InsightCard>
                         ) : null}
-                        {data.hasFeeData ? (
+                        {hasModule('fees') && data.hasFeeData ? (
                             <InsightCard title="Fee collection" meta="Current term" action={{ label: 'Fees', href: '/staff/fees' }}>
                                 <FinanceSnapshot collected={data.financeSummary.totalCollected} unpaid={data.financeSummary.unpaidBalance} overdue={data.financeSummary.overdueCount} />
                             </InsightCard>

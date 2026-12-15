@@ -187,9 +187,11 @@ function AdminDashboard({ userName }: { userName: string }) {
             <SectionTitle>Class results</SectionTitle>
             <GradeResultsCard />
           </section>
-          <InsightCard title="How classes are doing" meta={`${(data?.classPerformance ?? []).filter(c => c.markCount > 0).length} with marks`} action={hasModule('analytics') ? { label: 'Analytics', href: '/dashboard/analytics' } : undefined}>
-            <ClassPerformanceList classes={data?.classPerformance ?? []} passMark={data?.academicSummary?.passMark ?? 50} />
-          </InsightCard>
+          {hasModule('analytics') && (
+            <InsightCard title="How classes are doing" meta={`${(data?.classPerformance ?? []).filter(c => c.markCount > 0).length} with marks`} action={{ label: 'Analytics', href: '/dashboard/analytics' }}>
+              <ClassPerformanceList classes={data?.classPerformance ?? []} passMark={data?.academicSummary?.passMark ?? 50} />
+            </InsightCard>
+          )}
         </div>
 
         {/* Recent activity grows to the left column's height on large screens. */}
