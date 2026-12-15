@@ -5,7 +5,7 @@ import { ContactPanel } from './ContactPanel';
 export default function ContactSection() {
   return (
     <Section id="contact">
-      <SectionHeader eyebrow="Talk to us" title="Interested?" highlight="Get in touch." />
+      <SectionHeader eyebrow="Contact" title="Talk to the" highlight="Skulbase team." />
       <ContactPanel />
     </Section>
   );

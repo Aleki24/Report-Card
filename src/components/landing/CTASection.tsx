@@ -1,49 +1,16 @@
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { PLAN_FOOTNOTE } from '@/lib/pricing';
-import { cn } from '@/lib/utils';
-import { CtaLink } from './ui/CtaLink';
-import { CtaPanel } from './ui/CtaPanel';
-import { PhoneShot } from './ui/ProductShot';
-
-type FloatingShot = { src: string; alt: string; className: string };
-
-// Phones rising from the card's bottom edge on large screens: the teacher's
-// marks and the parent's view, the two ends of what the school runs here.
-// The card clips them, so both sit on the edge it cuts.
-const FLOATING_SHOTS: FloatingShot[] = [
-  {
-    src: '/manual/mobile-teacher-marks.jpg',
-    alt: 'A teacher entering Grade 7 Mathematics marks on a phone',
-    className: '-bottom-24 right-[5%] w-32 rotate-6',
-  },
-  {
-    src: '/manual/mobile-parent.jpg',
-    alt: 'A parent viewing their child’s results, fees and bus on a phone',
-    className: '-bottom-28 left-[5%] w-32 -rotate-6 [animation-delay:2s]',
-  },
-];
 
 export default function CTASection() {
   return (
-    <CtaPanel
-      id="get-started"
-      eyebrow="Ready when you are"
-      title="This term, run your whole school"
-      highlight="from one dashboard."
-      description="Set up your school with the guided wizard, invite staff and students with one-time codes, and manage people, exams, attendance, report cards and parent updates in one place — no more scattered spreadsheets."
-      actions={
-        <>
-          <CtaLink href="/signup">Register Your School</CtaLink>
-          <CtaLink href="/activate" variant="outline" className="bg-transparent">
-            Join with Invite Code
-          </CtaLink>
-        </>
-      }
-      footnote={PLAN_FOOTNOTE}
-      decoration={FLOATING_SHOTS.map((shot) => (
-        <div key={shot.src} className={cn('absolute hidden animate-float opacity-95 xl:block', shot.className)}>
-          <PhoneShot src={shot.src} alt={shot.alt} sizes="128px" />
-        </div>
-      ))}
-    />
+    <section id="get-started" className="scroll-mt-20 bg-linear-to-br from-blue-800 to-[#06234d] px-6 py-16 text-center text-white md:py-20">
+      <h2 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight text-white md:text-5xl">Ready to set up <span className="text-sky-300">your school?</span></h2>
+      <p className="mt-4 text-blue-100">{PLAN_FOOTNOTE}</p>
+      <div className="mt-8 flex flex-wrap justify-center gap-3">
+        <Link href="/signup" className="inline-flex items-center gap-3 rounded-xl bg-emerald-300 px-6 py-4 font-bold text-emerald-950 hover:bg-emerald-200">Register your school <ArrowRight size={19} /></Link>
+        <Link href="/activate" className="rounded-xl border border-white/50 px-5 py-4 font-semibold hover:bg-blue-950">Join with an invite code</Link>
+      </div>
+    </section>
   );
 }

@@ -43,11 +43,11 @@ const FAQS: Faq[] = [
 
 export default function FaqSection() {
   return (
-    <Section id="faq" width="narrow">
+    <Section id="faq" className="grid items-start gap-4 lg:grid-cols-[2fr_3fr] lg:gap-14">
       <SectionHeader
-        eyebrow="Questions"
-        title="Everything you're"
-        highlight="wondering about."
+        align="left" eyebrow="FAQ"
+        title="Questions from"
+        highlight="schools."
         description={
           <>
             Can&apos;t find your answer?{' '}
@@ -62,10 +62,10 @@ export default function FaqSection() {
         }
       />
 
-      <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+      <div className="space-y-3">
         {FAQS.map(({ question, answer }) => (
-          <details key={question} className="group">
-            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left font-semibold text-foreground transition-colors duration-200 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none sm:px-6 [&::-webkit-details-marker]:hidden">
+          <details key={question} className="group rounded-2xl border border-border bg-card open:border-primary/40 open:shadow-sm">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left font-semibold text-foreground transition-colors duration-200 rounded-2xl hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none sm:px-6 [&::-webkit-details-marker]:hidden">
               <span className="text-base">{question}</span>
               <Plus
                 aria-hidden

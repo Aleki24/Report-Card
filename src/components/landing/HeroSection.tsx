@@ -41,14 +41,14 @@ export default function HeroSection() {
                 </li>
               ))}
             </ul>
-            <Link href="/features" className="mt-7 inline-flex items-center gap-2 font-bold text-primary hover:underline">Explore all features <ArrowRight size={18} /></Link>
+            <Link href="#showcase" className="mt-7 inline-flex items-center gap-2 font-bold text-primary hover:underline">Explore the dashboard <ArrowRight size={18} /></Link>
           </div>
           <div className="relative mx-auto w-full max-w-2xl py-5 pr-[13%] pl-[4%]">
             <div className="relative rounded-t-2xl border-[6px] border-slate-900 bg-slate-900 shadow-2xl md:border-[10px]">
-              <Image src="/manual/admin-dashboard.jpg" width={1600} height={1000} sizes="(min-width: 1024px) 520px, 80vw" alt="Skulbase school dashboard on the web" />
+              <Image src="/demo-dashboard.jpg" width={1440} height={900} sizes="(min-width: 1024px) 520px, 80vw" alt="Skulbase school dashboard on the web" />
               <div className="absolute -bottom-4 -left-[6%] h-3 w-[112%] rounded-b-3xl bg-gradient-to-b from-slate-200 to-slate-500" />
             </div>
-            <Image src="/manual/mobile-admin.jpg" width={780} height={1688} sizes="(min-width: 1024px) 130px, 20vw" alt="Skulbase mobile dashboard" className="absolute right-0 bottom-0 w-[21%] rounded-[16%/8%] border-4 border-slate-950 shadow-xl md:border-[6px]" />
+            <Image src="/demo-phone.jpg" width={390} height={844} sizes="(min-width: 1024px) 130px, 20vw" alt="Skulbase dashboard in a phone browser with floating navigation" className="absolute right-0 bottom-0 w-[21%] rounded-[16%/8%] border-4 border-slate-950 shadow-xl md:border-[6px]" />
           </div>
         </div>
       </section>

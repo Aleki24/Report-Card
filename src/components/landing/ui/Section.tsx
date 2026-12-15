@@ -11,7 +11,7 @@ export function Section({ width = 'default', className, children, ...props }: Se
   return (
     <section
       className={cn(
-        'mx-auto w-full scroll-mt-24 px-4 py-10 sm:px-6 md:py-14 lg:px-12',
+        'mx-auto w-full scroll-mt-24 px-6 py-14 md:py-20 lg:px-12',
         width === 'narrow' ? 'max-w-4xl' : 'max-w-7xl',
         className,
       )}
@@ -25,7 +25,7 @@ export function Section({ width = 'default', className, children, ...props }: Se
 type SectionHeaderProps = {
   eyebrow: string;
   title: ReactNode;
-  /** Trailing words of the title rendered in the italic accent treatment. */
+  /** Trailing words of the title rendered in the blue accent treatment. */
   highlight?: string;
   description?: ReactNode;
   align?: 'center' | 'left';
@@ -45,18 +45,18 @@ export function SectionHeader({
   return (
     <header
       className={cn(
-        'mb-10 flex max-w-2xl flex-col gap-4 md:mb-14',
+        'mb-8 flex max-w-3xl flex-col gap-4 md:mb-11',
         centered ? 'mx-auto items-center text-center' : 'mx-auto items-center text-center lg:mx-0 lg:items-start lg:text-left',
         className,
       )}
     >
       <Eyebrow centered={centered}>{eyebrow}</Eyebrow>
-      <h2 className="font-heading text-3xl leading-tight font-bold tracking-tight text-foreground md:text-4xl lg:text-5xl">
+      <h2 className="font-heading text-[clamp(2rem,3.6vw,3rem)] leading-[1.1] font-bold tracking-[-0.045em] text-foreground">
         {title}
         {highlight && (
           <>
             {' '}
-            <span className="text-primary italic">{highlight}</span>
+            <span className="text-primary">{highlight}</span>
           </>
         )}
       </h2>
@@ -78,9 +78,9 @@ type EyebrowProps = {
 
 /** Small uppercase kicker that sits above a heading. */
 export function Eyebrow({ children, centered = false, leading, className }: EyebrowProps) {
-  const rule = <span aria-hidden className="h-px w-8 bg-primary" />;
+  const rule = <span aria-hidden className="h-1 w-6 rounded-full bg-emerald-500" />;
   return (
-    <span className={cn('inline-flex items-center gap-3 text-xs font-semibold tracking-[0.2em] text-primary uppercase', className)}>
+    <span className={cn('inline-flex items-center gap-3 text-xs font-bold tracking-[0.13em] text-primary uppercase', className)}>
       {leading ?? rule}
       {children}
       {centered && !leading && rule}
