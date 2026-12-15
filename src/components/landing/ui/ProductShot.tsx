@@ -38,7 +38,7 @@ export function BrowserShot({ src, alt, path, priority, sizes = '(max-width: 102
           skulbase.com{path}
         </span>
       </div>
-      <div className="relative aspect-[4/3] bg-background">
+      <div className={cn("relative bg-background", src.startsWith('/demo-') ? 'aspect-[8/5]' : 'aspect-[4/3]')}>
         <Image src={src} alt={alt} fill sizes={sizes} priority={priority} className="object-cover object-right-top" />
       </div>
     </figure>

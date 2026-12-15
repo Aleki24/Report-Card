@@ -14,7 +14,7 @@ import { MobileNavMenu } from './navbar/MobileNavMenu';
 import { DESKTOP_NAV_QUERY, NAV_ITEMS } from './navbar/navConfig';
 
 const NAV_LINK =
-  'inline-flex min-h-10 items-center gap-1 rounded-lg px-3.5 text-[0.8125rem] font-medium tracking-wide text-muted-foreground transition-colors duration-200 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+  'inline-flex min-h-10 items-center gap-1 rounded-lg px-3.5 text-sm font-semibold text-foreground/80 transition-colors duration-200 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
 
 const ICON_BUTTON =
   'inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-200 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
@@ -78,7 +78,7 @@ export default function Navbar() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 top-0 z-50 w-full border-b border-border/60 bg-background/80 px-4 py-4 backdrop-blur-xl sm:px-6 md:py-5 lg:px-12"
+      className="fixed inset-x-0 top-0 z-50 w-full border-b border-border/60 bg-card/95 px-4 py-4 backdrop-blur-xl sm:px-6 md:py-4 lg:px-12"
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between">
         <Link href="/" className="group flex items-center gap-3 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
@@ -121,7 +121,7 @@ export default function Navbar() {
           <Link href="/login" className={cn(NAV_LINK, 'px-4')}>
             Sign In
           </Link>
-          <CtaLink href={cta.href} size="md" className="min-h-10 gap-2 px-4 py-2 text-[0.8125rem] shadow-none hover:translate-y-0">
+          <CtaLink href={cta.href} size="md" className="min-h-11 gap-2 bg-blue-700 px-5 py-2 text-sm text-white hover:bg-blue-800 shadow-none hover:translate-y-0">
             {cta.label}
           </CtaLink>
         </div>

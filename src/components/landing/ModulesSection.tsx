@@ -8,10 +8,10 @@ export default function ModulesSection() {
   return (
     <Section id="modules">
       <SectionHeader
-        eyebrow="Platform modules"
-        title="One platform,"
-        highlight="every module."
-        description={`${LIVE_MODULES.length} modules live today and all included in one plan — from enrollment on day one to results on closing day.`}
+        eyebrow="School tools"
+        title="Choose what your"
+        highlight="school uses."
+        description={`${LIVE_MODULES.length} modules included in your school plan. Select a module to explore its features.`}
       />
 
       <ModuleGrid />
@@ -20,7 +20,7 @@ export default function ModulesSection() {
         <p className="flex flex-wrap items-center justify-center gap-2 text-sm text-muted-foreground">
           <span className="font-semibold text-foreground">Switch on what you need:</span>
           {OPTIONAL_MODULES.map((mod) => (
-            <span key={mod.key} className="rounded-full border border-border px-3 py-1 text-xs">
+            <span key={mod.key} className="rounded-lg bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary">
               {mod.title}
             </span>
           ))}

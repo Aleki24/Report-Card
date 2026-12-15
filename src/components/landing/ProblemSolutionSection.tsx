@@ -42,18 +42,17 @@ export default function ProblemSolutionSection() {
     <Section id="why-skulbase">
       <SectionHeader
         eyebrow="Why schools switch"
-        title="End of term shouldn't take"
-        highlight="two weeks of overtime."
-        description="Here is where the hours go today, and what changes when marks, grading and reporting share one system."
+        title="Less paperwork"
+        highlight="at the end of term."
       />
 
       <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
         {/* Column labels — desktop only; each row labels itself on mobile */}
-        <div className="hidden grid-cols-[minmax(0,14rem)_1fr_auto_1fr] items-center gap-6 border-b border-border bg-muted/40 px-8 py-4 text-xs font-semibold tracking-widest uppercase md:grid">
-          <span className="text-muted-foreground">Task</span>
-          <span className="text-muted-foreground">The old way</span>
+        <div className="hidden grid-cols-[minmax(0,14rem)_1fr_auto_1fr] items-center gap-6 border-b border-border bg-blue-950 px-8 py-4 text-xs font-semibold tracking-widest uppercase md:grid">
+          <span className="text-white">Task</span>
+          <span className="text-blue-100">Manual process</span>
           <span aria-hidden className="w-5" />
-          <span className="text-primary">With Skulbase</span>
+          <span className="text-emerald-300">With Skulbase</span>
         </div>
 
         <ul className="divide-y divide-border">
@@ -76,7 +75,7 @@ export default function ProblemSolutionSection() {
 
               <ArrowRight className="hidden size-5 text-muted-foreground/60 md:block" aria-hidden />
 
-              <p className="flex items-start gap-2.5 rounded-xl bg-positive/10 p-3 text-sm leading-relaxed font-medium text-foreground md:bg-transparent md:p-0">
+              <p className="flex items-start gap-2.5 rounded-xl bg-positive/10 p-3 text-sm leading-relaxed font-medium text-foreground dark:bg-emerald-900/30">
                 <Check className="mt-0.5 size-4 shrink-0 text-positive" aria-label="With Skulbase" />
                 {after}
               </p>

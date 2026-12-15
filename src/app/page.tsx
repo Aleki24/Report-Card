@@ -23,15 +23,15 @@ export default function Home() {
       }
     >
       <HeroSection />
-      <WorkflowSection />
       <ShowcaseSection />
-      <TestimonialsSection />
-      <ModulesSection />
-      <ProblemSolutionSection />
+      <div className="bg-blue-50/70 dark:bg-blue-950/25"><ProblemSolutionSection /></div>
+      <WorkflowSection />
+      <div className="bg-blue-50/70 dark:bg-blue-950/25"><ModulesSection /></div>
       <RolesSection />
-      <JoinGuideSection />
+      <TestimonialsSection />
+      <div className="bg-blue-50/70 dark:bg-blue-950/25"><JoinGuideSection /></div>
       <FaqSection />
-      <ContactSection />
+      <div className="bg-blue-50/70 dark:bg-blue-950/25"><ContactSection /></div>
       <CTASection />
     </MarketingShell>
   );

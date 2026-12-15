@@ -1,130 +1,62 @@
+'use client';
+
+import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import { Section, SectionHeader } from './ui/Section';
-import { TONES, type Tone } from './ui/tones';
 import { BrowserShot } from './ui/ProductShot';
 
-type Feature = {
-  kicker: string;
-  title: string;
-  description: string;
-  image: string;
-  imageAlt: string;
-  /** The screen's address, shown in the browser frame. */
-  path: string;
-  tone: Tone;
-  points: string[];
-};
-
-const FEATURES: Feature[] = [
+const screens = [
   {
-    kicker: 'Mark Entry',
-    title: 'Marks entry that keeps up with your teachers',
-    description:
-      'Whether it\'s one subject or the whole exam, marks go in fast — and only the students who actually take a subject show up on its list.',
-    image: '/manual/marks-sheet.jpg',
-    imageAlt: 'The mark sheet for Grade 7 Mathematics, End-Term: 9 of 12 marks entered, each learner with a score and CBC performance level',
-    path: '/dashboard/exams-marks',
-    tone: 'violet',
-    points: [
-      'Quick grid entry per subject and class',
-      'Bulk upload marks from CSV in seconds',
-      'Snap a photo of a handwritten marksheet — we read it',
-      'Electives scoped to their actual takers',
-    ],
+    name: 'Exam trends', image: '/demo-class.jpg', path: '/dashboard/analytics',
+    alt: 'Demo Academy class averages across five exams with a 50% pass mark',
+    title: 'See how a class is progressing',
+    body: 'Choose a class and term, then select an exam to look more closely at the results.',
+    points: ['Compare averages across exams', 'Check subjects against your grading scale', 'Review individual results in the merit list'],
   },
   {
-    kicker: 'Report Cards',
-    title: 'Report cards parents actually keep',
-    description:
-      'Auto-graded against your own CBC or 8-4-4 grading scales, laid out on polished templates, and generated for the whole class in one click.',
-    image: '/manual/reports.jpg',
-    imageAlt: 'Report cards for Grade 7 East, Term 3: choose the exam and card design, then download the whole class, one learner, a mark sheet or send results by SMS',
-    path: '/dashboard/reports',
-    tone: 'positive',
-    points: [
-      'Multiple professional PDF templates',
-      'School logo, grading key and teacher comments included',
-      'Class-wide generation in a single click',
-      'Delivered to parents by SMS or download',
-    ],
+    name: 'School overview', image: '/demo-overview.jpg', path: '/dashboard/analytics',
+    alt: 'Demo school with marks recorded for ten out of twelve classes',
+    title: 'Find classes that need support',
+    body: 'See which classes have marks for the selected period and where teachers still need to enter results.',
+    points: ['Check how many papers are awaiting marks', 'Compare class pass rates', 'Open a class for subject results'],
   },
   {
-    kicker: 'Onboarding',
-    title: 'Onboard the whole school in an afternoon',
-    description:
-      'Import your student roll from a spreadsheet, and every teacher, student and guardian gets a one-time invite code — by SMS or email — to activate their own account.',
-    image: '/manual/people-students.jpg',
-    imageAlt: 'The student list: 24 students with their class and guardian contacts, and buttons to import a spreadsheet or add a student',
-    path: '/dashboard/people',
-    tone: 'caution',
-    points: [
-      'Bulk CSV import for students',
-      'Usernames generated automatically',
-      'Invite codes delivered by SMS and email',
-      'Role-based access from day one',
-    ],
+    name: 'Daily dashboard', image: '/demo-dashboard.jpg', path: '/dashboard',
+    alt: 'School dashboard with pass rate, tasks and common actions',
+    title: 'Start with the work that needs attention',
+    body: 'Go straight from a reminder to entering marks, releasing results or reviewing overdue fees.',
+    points: ['Find a learner by admission number', 'Review the school average and pass rate', 'See attendance when your school uses it'],
   },
 ];
 
 export default function ShowcaseSection() {
+  const [index, setIndex] = useState(0);
+  const screen = screens[index];
   return (
     <Section id="showcase">
-      <SectionHeader
-        eyebrow="See it in action"
-        title="Everything a school runs on,"
-        highlight="working together."
-        description="From enrollment on day one to results on closing day — marks, report cards and onboarding share one system, so nothing is retyped twice."
-      />
-
-      <div className="flex flex-col gap-16 md:gap-24">
-        {FEATURES.map((feature, idx) => {
-          const tone = TONES[feature.tone];
-          return (
-            <article
-              key={feature.kicker}
-              className={cn('flex flex-col items-center gap-8 md:gap-12 lg:gap-16', idx % 2 === 1 ? 'lg:flex-row-reverse' : 'lg:flex-row')}
-            >
-              {/* Image panel */}
-              <div className="relative w-full lg:w-1/2">
-                <div aria-hidden className={cn('absolute inset-[15%] rounded-full opacity-15 blur-[80px] dark:opacity-25', tone.glow)} />
-                <span className={cn('relative mb-3 inline-flex rounded-full border px-3 py-1 text-xs font-semibold tracking-[0.12em] uppercase', tone.tile, tone.text)}>
-                  {feature.kicker}
-                </span>
-                <BrowserShot
-                  src={feature.image}
-                  alt={feature.imageAlt}
-                  path={feature.path}
-                  className="relative transition-transform duration-500 hover:scale-[1.015] motion-reduce:transition-none"
-                />
-              </div>
-
-              {/* Copy */}
-              <div className="w-full text-center lg:w-1/2 lg:text-left">
-                <h3 className="mb-4 font-heading text-2xl leading-tight font-bold tracking-tight text-foreground md:text-3xl">{feature.title}</h3>
-                <p className="mb-6 text-base leading-relaxed text-muted-foreground">{feature.description}</p>
-                <ul className="mb-7 inline-flex flex-col items-start gap-3 text-left">
-                  {feature.points.map((point) => (
-                    <li key={point} className="flex items-start gap-2.5 text-sm leading-normal text-muted-foreground">
-                      <CheckCircle2 className={cn('mt-0.5 size-4 shrink-0', tone.text)} aria-hidden />
-                      {point}
-                    </li>
-                  ))}
-                </ul>
-                <div>
-                  <Link
-                    href="/features"
-                    className="group inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary transition-opacity hover:opacity-80 focus-visible:underline focus-visible:outline-none"
-                  >
-                    See it in detail
-                    <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-1" aria-hidden />
-                  </Link>
-                </div>
-              </div>
-            </article>
-          );
-        })}
+      <SectionHeader eyebrow="Inside Skulbase" title="From individual marks to" highlight="school performance." />
+      <div role="group" aria-label="Choose a screenshot" className="mx-auto mb-8 flex w-fit max-w-full flex-wrap justify-center gap-1 rounded-2xl border border-border bg-card p-1.5 shadow-sm">
+        {screens.map((item, i) => (
+          <button type="button" key={item.name} aria-pressed={i === index} onClick={() => setIndex(i)}
+            className="min-h-11 cursor-pointer rounded-xl px-4 text-sm font-semibold text-muted-foreground hover:bg-muted aria-pressed:bg-blue-700 aria-pressed:text-white">
+            {item.name}
+          </button>
+        ))}
+      </div>
+      <div className="grid items-center gap-8 lg:grid-cols-[1.7fr_1fr] lg:gap-12" aria-live="polite">
+        <a href={screen.image} target="_blank" rel="noopener noreferrer" className="block min-w-0 rounded-3xl bg-blue-100/70 p-3 md:p-6 dark:bg-blue-900/30" aria-label={`Open full-size ${screen.name} screenshot in a new tab`}>
+          <BrowserShot key={screen.image} src={screen.image} alt={screen.alt} path={screen.path} sizes="(min-width: 1025px) 670px, 95vw" />
+        </a>
+        <div>
+          <p className="mb-3 text-xs font-bold tracking-widest text-emerald-700 uppercase dark:text-emerald-300">Demo Academy · Sample data</p>
+          <h3 className="text-3xl font-bold tracking-tight">{screen.title}</h3>
+          <p className="my-4 leading-relaxed text-muted-foreground">{screen.body}</p>
+          <ul className="space-y-3">
+            {screen.points.map(point => <li key={point} className="flex gap-3 text-sm"><CheckCircle2 className="size-5 shrink-0 text-emerald-600" />{point}</li>)}
+          </ul>
+          <Link href="/features" className="mt-6 inline-flex items-center gap-2 font-bold text-primary hover:underline">Explore all features <ArrowRight size={17} /></Link>
+        </div>
       </div>
     </Section>
   );

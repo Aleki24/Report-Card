@@ -1,16 +1,12 @@
 import Link from 'next/link';
 import type { LucideIcon } from 'lucide-react';
 import { ArrowRight, BookOpen, GraduationCap, School } from 'lucide-react';
-import { Wordmark } from '@/components/Wordmark';
-import { cn } from '@/lib/utils';
 import { Section, SectionHeader } from './ui/Section';
-import { TONES, type Tone } from './ui/tones';
 
 type JoinPath = {
   icon: LucideIcon;
   audience: string;
   title: string;
-  tone: Tone;
   steps: string[];
   ctaLabel: string;
   ctaHref: '/signup' | '/activate';
@@ -21,7 +17,6 @@ const PATHS: JoinPath[] = [
     icon: School,
     audience: 'School administrators',
     title: 'Register your school',
-    tone: 'primary',
     steps: [
       'Create an account with your email or Google',
       'Complete the guided setup — school details, calendar, classes and subjects',
@@ -34,7 +29,6 @@ const PATHS: JoinPath[] = [
     icon: BookOpen,
     audience: 'Teachers',
     title: 'Join with an invite code',
-    tone: 'positive',
     steps: [
       'Ask your school administrator for your 6-character invite code',
       'Activate your account once — with Google or a username & password',
@@ -47,7 +41,6 @@ const PATHS: JoinPath[] = [
     icon: GraduationCap,
     audience: 'Students',
     title: 'Activate your portal',
-    tone: 'violet',
     steps: [
       'Get your personal invite code from your school',
       'Activate your account once — no second code needed later',
@@ -60,79 +53,23 @@ const PATHS: JoinPath[] = [
 
 export default function JoinGuideSection() {
   return (
-    <Section id="how-to-join">
-      <SectionHeader
-        eyebrow="Getting started"
-        title="Pick your"
-        highlight="way in."
-        description={
-          <>
-            Whether you run a school or belong to one, getting on <Wordmark /> takes just a few minutes.
-          </>
-        }
-      />
-
-      <ul className="grid gap-4 sm:grid-cols-2 md:gap-6 lg:grid-cols-3">
-        {PATHS.map(({ icon: Icon, audience, title, tone: toneKey, steps, ctaLabel, ctaHref }) => {
-          const tone = TONES[toneKey];
-          return (
-            <li
-              key={title}
-              className={cn(
-                'group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card p-6 transition-all duration-500 hover:shadow-lg md:p-8',
-                tone.hoverBorder,
-              )}
-            >
-              <div className="mb-5 flex items-center gap-3.5">
-                <span
-                  className={cn(
-                    'flex size-12 shrink-0 items-center justify-center rounded-xl border transition-transform duration-300 group-hover:scale-110 motion-reduce:transition-none',
-                    tone.tile,
-                    tone.text,
-                  )}
-                >
-                  <Icon className="size-5" aria-hidden />
-                </span>
-                <div>
-                  <p className="text-xs font-semibold tracking-[0.15em] text-muted-foreground uppercase">{audience}</p>
-                  <h3 className="font-heading text-base font-bold tracking-tight text-foreground md:text-lg">{title}</h3>
-                </div>
-              </div>
-
-              <ol className="mb-6 flex flex-1 flex-col gap-3">
-                {steps.map((step, idx) => (
-                  <li key={step} className="flex items-start gap-3 text-sm leading-relaxed text-muted-foreground">
-                    <span className={cn('mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border text-xs font-bold', tone.tile, tone.text)}>
-                      {idx + 1}
-                    </span>
-                    {step}
-                  </li>
-                ))}
-              </ol>
-
-              <Link
-                href={ctaHref}
-                className={cn(
-                  'inline-flex min-h-11 items-center justify-center gap-2.5 rounded-xl border px-4 text-sm font-semibold transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                  tone.outline,
-                )}
-              >
-                {ctaLabel}
-                <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-1" aria-hidden />
-              </Link>
-
-              {/* Accent line revealed on hover */}
-              <span
-                aria-hidden
-                className={cn(
-                  'absolute inset-x-0 bottom-0 h-0.5 bg-gradient-to-r to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100',
-                  tone.bar,
-                )}
-              />
-            </li>
-          );
-        })}
-      </ul>
+    <Section id="how-to-join" className="grid items-start gap-6 lg:grid-cols-[2fr_3fr] lg:gap-14">
+      <SectionHeader align="left" eyebrow="Account access" title="How to join" highlight="Skulbase." description="Register a school if you manage it. If your school already uses Skulbase, start with your invitation." />
+      <div className="space-y-3">
+        {PATHS.map(({ icon: Icon, audience, title, steps, ctaLabel, ctaHref }) => (
+          <details key={audience} name="joining" className="group rounded-2xl border border-border bg-card p-5 open:border-primary/40 open:shadow-sm">
+            <summary className="flex cursor-pointer list-none items-center gap-4 [&::-webkit-details-marker]:hidden">
+              <Icon className="size-11 shrink-0 rounded-xl bg-primary/10 p-2.5 text-primary" />
+              <span><strong className="block text-lg">{audience}</strong><span className="text-sm text-muted-foreground">{title}</span></span>
+              <ArrowRight className="ml-auto size-5 shrink-0 text-primary transition-transform group-open:rotate-90" />
+            </summary>
+            <ol className="my-5 space-y-3">
+              {steps.map((step,i) => <li key={step} className="flex gap-3 text-sm"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary/10 font-bold text-primary">{i+1}</span>{step}</li>)}
+            </ol>
+            <Link className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-700 px-5 text-sm font-bold text-white hover:bg-blue-800" href={ctaHref}>{ctaLabel}<ArrowRight size={16}/></Link>
+          </details>
+        ))}
+      </div>
     </Section>
   );
 }
