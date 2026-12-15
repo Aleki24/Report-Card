@@ -5,6 +5,13 @@ import { rateLimitShared } from '@/lib/rate-limit';
 import { isPlatformOwnerEmail } from '@/lib/school-approval';
 import { isUniqueViolationOn } from '@/lib/postgrest';
 
+function existingAccount() {
+    return NextResponse.json(
+        { code: 'ACCOUNT_EXISTS', error: 'This email already has an account. Sign in or reset your password to continue.' },
+        { status: 409 }
+    );
+}
+
 export async function POST(request: NextRequest) {
     try {
         // Unauthenticated endpoint: throttle account creation per IP to
@@ -36,8 +43,8 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'Use “Continue with Google” for this email address.' }, { status: 400 });
         }
 
-        if (password.length < 6) {
-            return NextResponse.json({ error: 'Password must be at least 6 characters' }, { status: 400 });
+        if (typeof password !== 'string' || password.length < 8) {
+            return NextResponse.json({ error: 'Password must be at least 8 characters' }, { status: 400 });
         }
 
         const supabaseAdmin = createSupabaseAdmin();
@@ -48,12 +55,7 @@ export async function POST(request: NextRequest) {
             .eq('email', email.trim())
             .maybeSingle();
 
-        if (existingUser) {
-            return NextResponse.json(
-                { error: 'An account with this email already exists. Please sign in instead.' },
-                { status: 409 }
-            );
-        }
+        if (existingUser) return existingAccount();
 
         const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
         let clerkUser;
@@ -64,11 +66,18 @@ export async function POST(request: NextRequest) {
                 firstName: first_name,
                 lastName: last_name,
                 publicMetadata: { role: 'PENDING', school_id: null },
-                skipPasswordChecks: true,
+                skipPasswordChecks: false,
             });
         } catch (clerkErr: any) {
-            const msg = clerkErr.errors?.[0]?.longMessage || clerkErr.errors?.[0]?.message || clerkErr.message || 'Failed to create user in Clerk';
-            return NextResponse.json({ error: `Clerk error: ${msg}` }, { status: 400 });
+            const issue = clerkErr.errors?.[0];
+            if (issue?.code === 'form_identifier_exists') return existingAccount();
+            if (issue?.code === 'form_password_pwned') {
+                return NextResponse.json({
+                    error: 'This password appeared in a data breach. Choose a different, unique password to create your account.',
+                }, { status: 400 });
+            }
+            const message = issue?.longMessage || issue?.message || 'Could not create your account. Please try again.';
+            return NextResponse.json({ error: message }, { status: 400 });
         }
 
         const userId = clerkUser.id;
@@ -92,6 +101,7 @@ export async function POST(request: NextRequest) {
         if (profileError) {
             console.error('[signup] profile insert failed:', profileError);
             await clerk.users.deleteUser(userId).catch(() => {});
+            if (isUniqueViolationOn(profileError, /users_email_key/)) return existingAccount();
             return NextResponse.json({ error: 'Could not finish creating your account. Please try again.' }, { status: 500 });
         }
 

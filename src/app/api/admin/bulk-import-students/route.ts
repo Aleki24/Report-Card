@@ -1,3 +1,4 @@
+import { studentPlaceholderEmail } from '@/lib/placeholder-email';
 import { NextRequest, NextResponse, after } from 'next/server';
 import crypto from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -232,12 +233,11 @@ export async function POST(request: NextRequest) {
         }
 
         const usernames = await uniqueUsernames(supabaseAdmin, accepted.map(a => a.baseUsername));
-        const schoolDomain = school.name.toLowerCase().replace(/[^a-z0-9]/g, '');
         const usersToInsert = accepted.map((a, i) => ({
             id: a.id,
             first_name: a.firstName,
             last_name: a.lastName,
-            email: `${(a.admissionNumber || usernames[i]).toLowerCase().replace(/[^a-z0-9]/g, '')}@${schoolDomain}.school.local`,
+            email: studentPlaceholderEmail(a.id),
             role: 'STUDENT',
             school_id: effectiveSchoolId,
             username: usernames[i],

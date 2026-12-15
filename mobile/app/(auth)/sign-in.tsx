@@ -33,12 +33,12 @@ async function resolveIdentifier(value: string): Promise<string> {
 /** The web's /login. A completed sign-in moves the app on by itself (root layout). */
 export default function SignInScreen() {
     const router = useRouter();
-    const { created } = useLocalSearchParams<{ created?: string }>();
+    const { created, email } = useLocalSearchParams<{ created?: string; email?: string }>();
     const { isLoaded, signIn } = useSignIn();
     const verification = useSignInCodeVerification();
     const google = useGoogleSignIn();
 
-    const [identifier, setIdentifier] = useState('');
+    const [identifier, setIdentifier] = useState(typeof email === 'string' ? email : '');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);

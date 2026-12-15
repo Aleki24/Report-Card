@@ -1,3 +1,4 @@
+import { studentPlaceholderEmail } from '@/lib/placeholder-email';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
 import { canManageStream, getCaller } from '@/lib/auth-server';
@@ -84,8 +85,6 @@ export async function POST(request: NextRequest) {
         // 1. Generate a UUID for the new student (temporary until activation)
         const studentUserId = crypto.randomUUID();
         const finalAdmNo = providedAdmNo;
-        const emailBase = (finalAdmNo || studentUserId.substring(0, 8)).toLowerCase().replace(/[^a-z0-9]/g, '');
-        const placeholderEmail = `${emailBase}@student.local`;
 
         const sequenceMatch = finalAdmNo?.match(/\d+/);
         const sequence_number = sequenceMatch ? parseInt(sequenceMatch[0], 10) : Math.floor(Math.random() * 900) + 100;
@@ -109,7 +108,7 @@ export async function POST(request: NextRequest) {
             id: studentUserId,
             first_name: first_name.trim(),
             last_name: last_name.trim(),
-            email: placeholderEmail,
+            email: studentPlaceholderEmail(studentUserId),
             role: 'STUDENT',
             school_id: effectiveSchoolId,
             username: uniqueUsername,
@@ -117,7 +116,7 @@ export async function POST(request: NextRequest) {
         });
 
         if (userError) {
-            return NextResponse.json({ error: `User record creation failed: ${userError.message}` }, { status: 400 });
+            return NextResponse.json({ error: writeErrorMessage(userError, 'Could not create the student account. Please try again.') }, { status: 400 });
         }
 
         // 3. Insert into public.students

@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSignIn } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
-import { ChevronRight, KeyRound, UserPlus } from 'lucide-react-native';
-import { publicPost } from '@/lib/api';
+import { ChevronRight, KeyRound, LogIn, UserPlus } from 'lucide-react-native';
+import { ApiError, publicPost } from '@/lib/api';
 import { fonts, radius, spacing, makeStyles, useTheme } from '@/lib/theme';
 import { describeAuthError, useGoogleSignIn } from '@/lib/useGoogleSignIn';
 import { useSignInCodeVerification } from '@/lib/useSignInCodeVerification';
@@ -35,6 +35,8 @@ export default function SignUpScreen() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    const [recovery, setRecovery] = useState<string | null>(null);
+
     const problem =
         !firstName.trim() || !lastName.trim() ? 'Enter your first and last name.'
         : !/^\S+@\S+\.\S+$/.test(email.trim()) ? 'Enter a valid email address.'
@@ -42,13 +44,16 @@ export default function SignUpScreen() {
         : null;
 
     const submit = async () => {
+        if (loading || recovery) return;
         if (problem) { setError(problem); return; }
         setError(null);
         google.clearError();
         setLoading(true);
         const identifier = email.trim();
+        let created = false;
         try {
             await publicPost('/api/auth/signup', { email: identifier, password, first_name: firstName.trim(), last_name: lastName.trim() });
+            created = true;
             if (!isLoaded || !signIn) {
                 router.replace({ pathname: '/(auth)/sign-in', params: { created: '1' } });
                 return;
@@ -57,6 +62,14 @@ export default function SignUpScreen() {
             const outcome = await verification.continueSignIn(result, { identifier, password });
             if (outcome === 'unsupported') router.replace({ pathname: '/(auth)/sign-in', params: { created: '1' } });
         } catch (err) {
+            if (created || (err instanceof ApiError && err.status === 409)) {
+                setPassword('');
+                setEmail(identifier);
+                setRecovery(created
+                    ? 'Your account was created. Sign in to finish school setup, or reset your password if it was rejected.'
+                    : 'This email already has an account. Sign in or reset your password to continue.');
+                return;
+            }
             setError(describeAuthError(err, 'Failed to create account.'));
         } finally {
             setLoading(false);
@@ -115,7 +128,7 @@ export default function SignUpScreen() {
                     <AuthField
                         label="Email"
                         value={email}
-                        onChangeText={setEmail}
+                        onChangeText={value => { setEmail(value); setRecovery(null); setError(null); }}
                         placeholder="you@school.com"
                         keyboardType="email-address"
                         autoCapitalize="none"
@@ -123,18 +136,29 @@ export default function SignUpScreen() {
                         autoComplete="email"
                         textContentType="emailAddress"
                     />
-                    <AuthField
-                        label="Password"
-                        password
-                        value={password}
-                        onChangeText={setPassword}
-                        placeholder={`At least ${MIN_PASSWORD} characters`}
-                        autoComplete="new-password"
-                        textContentType="newPassword"
-                        returnKeyType="go"
-                        onSubmitEditing={() => void submit()}
-                    />
-                    <AuthPrimaryButton label="Create Account" icon={UserPlus} onPress={() => void submit()} loading={loading} disabled={google.loading} />
+                    {recovery ? (
+                        <View style={{ gap: spacing.md }}>
+                            <AuthFootnote>{recovery}</AuthFootnote>
+                            <AuthPrimaryButton label="Sign in" icon={LogIn} loading={false} disabled={google.loading}
+                                onPress={() => router.replace({ pathname: '/(auth)/sign-in', params: { email: email.trim() } })} />
+                            <AuthFootnote><AuthLink label="Reset password" onPress={() => router.push({ pathname: '/(auth)/forgot-password', params: { email: email.trim() } })} /></AuthFootnote>
+                        </View>
+                    ) : (
+                        <>
+                            <AuthField
+                                label="Password"
+                                password
+                                value={password}
+                                onChangeText={value => { setPassword(value); setError(null); }}
+                                placeholder={`At least ${MIN_PASSWORD} characters`}
+                                autoComplete="new-password"
+                                textContentType="newPassword"
+                                returnKeyType="go"
+                                onSubmitEditing={() => void submit()}
+                            />
+                            <AuthPrimaryButton label="Create Account" icon={UserPlus} onPress={() => void submit()} loading={loading} disabled={google.loading} />
+                        </>
+                    )}
                     <AuthDivider />
                     <GoogleButton label="Sign up with Google" onPress={() => void google.start()} loading={google.loading} disabled={loading} />
                 </AuthStack>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Text } from 'react-native';
 import { useSignIn } from '@clerk/clerk-expo';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { KeyRound, ShieldCheck } from 'lucide-react-native';
 import { fonts } from '@/lib/theme';
 import { clerkMessage } from '@/lib/useGoogleSignIn';
@@ -23,7 +23,8 @@ export default function ForgotPasswordScreen() {
     const router = useRouter();
     const { isLoaded, signIn, setActive } = useSignIn();
     const [step, setStep] = useState<Step>('request');
-    const [email, setEmail] = useState('');
+    const params = useLocalSearchParams<{ email?: string }>();
+    const [email, setEmail] = useState(typeof params.email === 'string' ? params.email : '');
     const [code, setCode] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState<string | null>(null);
