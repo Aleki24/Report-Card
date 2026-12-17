@@ -14,7 +14,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { Eye, EyeOff, type LucideIcon } from 'lucide-react-native';
-import { fonts, radius, spacing, makeStyles, useTheme } from '@/lib/theme';
+import { pageTitle, fonts, radius, spacing, makeStyles, useTheme } from '@/lib/theme';
 
 /**
  * The web's auth frame (src/components/auth/AuthShell.tsx), shared by sign-in,
@@ -241,7 +241,7 @@ const useStyles = makeStyles((colors) => ({
     logo: {
         width: 64, height: 64, borderRadius: radius.xxl, marginBottom: spacing.lg + 4,
     },
-    title: { fontSize: 26, fontFamily: fonts.displayHeavy, color: colors.auth.heading, letterSpacing: -0.6, textAlign: 'center', marginBottom: spacing.sm },
+    title: { ...pageTitle, color: colors.auth.heading, textAlign: 'center', marginBottom: spacing.sm },
     subtitle: { fontSize: 15, lineHeight: 22, fontFamily: fonts.regular, color: colors.auth.body, textAlign: 'center' },
     card: {
         backgroundColor: colors.auth.cardBg,

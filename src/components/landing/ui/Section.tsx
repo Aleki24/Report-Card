@@ -51,7 +51,7 @@ export function SectionHeader({
       )}
     >
       <Eyebrow centered={centered}>{eyebrow}</Eyebrow>
-      <h2 className="font-heading text-[clamp(2rem,3.6vw,3rem)] leading-[1.1] font-bold tracking-[-0.045em] text-foreground">
+      <h2 className="font-heading text-[clamp(2rem,3.6vw,3rem)] leading-[1.16] font-bold tracking-[-0.035em] text-balance text-foreground">
         {title}
         {highlight && (
           <>

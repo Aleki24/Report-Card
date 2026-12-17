@@ -16,7 +16,7 @@ import { useApi } from '@/lib/api';
 import { errorMessage } from '@/lib/format';
 import { useCurrentUser } from '@/lib/UserContext';
 import { takePendingInviteCode } from '@/lib/pendingInvite';
-import { spacing, fonts, makeStyles } from '@/lib/theme';
+import { pageTitle, spacing, fonts, makeStyles } from '@/lib/theme';
 
 interface Approval { hasSchool?: boolean; status?: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | null; schoolName?: string | null; note?: string | null }
 type Mode = 'choose' | 'school' | 'join';
@@ -254,7 +254,7 @@ const useStyles = makeStyles((colors) => ({
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { flexGrow: 1, justifyContent: 'center', padding: spacing.lg },
     content: { width: '100%', maxWidth: 560, alignSelf: 'center' },
-    title: { fontSize: 22, fontFamily: fonts.display, color: colors.foreground, marginBottom: spacing.xs },
+    title: { ...pageTitle, color: colors.foreground, marginBottom: spacing.xs },
     body: { fontFamily: fonts.regular, fontSize: 14, color: colors.muted, marginBottom: spacing.md },
     muted: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted, marginVertical: spacing.sm },
     choice: { marginBottom: spacing.md, gap: spacing.sm },

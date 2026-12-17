@@ -11,7 +11,7 @@ type MarketingShellProps = {
 /** The frame every public marketing page shares: ambient glow, navbar, content, footer. */
 export function MarketingShell({ children, backdrop }: MarketingShellProps) {
   return (
-    <div className="relative min-h-screen overflow-hidden bg-card [font-family:Inter,system-ui,sans-serif] [--font-body:Inter,system-ui,sans-serif] [--font-sans:Inter,system-ui,sans-serif] [--font-display:Inter,system-ui,sans-serif] [--font-heading:Inter,system-ui,sans-serif] transition-colors duration-500">
+    <div className="relative min-h-screen overflow-hidden bg-card font-sans transition-colors duration-500">
       {backdrop}
 
       <Navbar />

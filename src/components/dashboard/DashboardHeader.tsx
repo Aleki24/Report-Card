@@ -61,7 +61,7 @@ export function DashboardHeader({ name, term, canEditTerms, summary, children }:
     <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
       <div className="min-w-0 flex-1">
         <p className="text-xs text-muted-foreground">{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-        <h1 className="mt-0.5 font-display text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl xl:text-4xl">{greetingFor(now.getHours())}, {name || 'there'}</h1>
+        <h1 className="mt-0.5 page-title text-foreground">{greetingFor(now.getHours())}, {name || 'there'}</h1>
         <TermLine term={term} canEditTerms={canEditTerms} />
         {summary && <p className="mt-2 text-sm text-muted-foreground">{summary}</p>}
       </div>

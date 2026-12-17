@@ -68,7 +68,7 @@ export default function DashboardContent({ children }: { children: React.ReactNo
     if (!isLoaded || openOwner || (ownerCandidate && !ownerPage && loading)) return <ContentSkeleton />;
 
     if (ownerPage) {
-        return <div key={user?.id} className="min-h-screen bg-background font-sans text-foreground [--font-display:Inter,system-ui,sans-serif] [&_main_button]:min-h-10">
+        return <div key={user?.id} className="min-h-screen bg-background font-sans text-foreground [&_main_button]:min-h-10">
             <header className="border-b border-border bg-card">
                 <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
                     <Link href={PLATFORM_BILLING_PATH} className="flex items-center gap-3" aria-label="Skulbase owner dashboard">

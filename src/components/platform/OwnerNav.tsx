@@ -13,11 +13,11 @@ const sections = [
 
 export function OwnerNav({ active }: { active: typeof sections[number]['label'] }) {
     return <>
-        <h1 className="mb-5 text-2xl font-bold tracking-tight sm:text-3xl">Owner dashboard</h1>
-        <nav aria-label="Owner dashboard" className="mb-6 grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1.5 shadow-xs sm:grid-cols-4">
+        <h1 className="page-title mb-5">Owner dashboard</h1>
+        <nav aria-label="Owner dashboard" className="mb-6 grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1.5 shadow-xs md:grid-cols-4">
             {sections.map(({ label, href, icon: Icon }) => (
                 <Link key={label} href={href} aria-current={label === active ? 'page' : undefined}
-                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-1 text-center text-[13px] font-semibold text-muted-foreground transition-colors hover:bg-muted aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground sm:gap-2 sm:text-sm">
+                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-1 text-center text-[13px] font-semibold text-muted-foreground transition-colors hover:bg-muted aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground md:gap-2 md:text-sm">
                     <Icon aria-hidden className="size-4 shrink-0" />{label}
                 </Link>
             ))}

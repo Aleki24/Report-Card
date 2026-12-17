@@ -5,7 +5,7 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { useApi } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { errorMessage, formatDate } from '@/lib/format';
-import { fonts, makeStyles, spacing, useTheme } from '@/lib/theme';
+import { pageTitle, fonts, makeStyles, spacing, useTheme } from '@/lib/theme';
 import { BackLink, Badge, Button, ButtonRow, Card, EmptyState, ErrorBanner, LoadingView, Notice, Screen, SectionLabel, ScrollTabs, TextField } from '@/components/ui';
 import { VERIFY_OWNER } from '@shared/owner-directory';
 import { DirectoryPanel, OwnerVerification } from './OwnerDirectory';
@@ -217,9 +217,9 @@ export function OwnerDashboard({ controls, initialTab = 'billing' }: { controls?
 const useStyles = makeStyles((colors) => ({
     head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
-    brand: { color: colors.primary, fontSize: 21, fontFamily: fonts.display },
+    brand: { color: colors.primary, fontSize: 21, fontFamily: fonts.displayHeavy },
     owner: { color: colors.muted, fontSize: 13, fontFamily: fonts.semibold },
-    title: { color: colors.foreground, fontSize: 24, fontFamily: fonts.bold, marginBottom: spacing.md },
+    title: { ...pageTitle, color: colors.foreground, marginBottom: spacing.md },
     nav: { flexDirection: 'row', flexWrap: 'wrap', padding: 5, gap: 4, marginBottom: spacing.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16 },
     tab: { flexBasis: '47%', flexGrow: 1, minHeight: 46, borderRadius: 12, flexDirection: 'row', gap: 5, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
     tabLabel: { color: colors.muted, fontFamily: fonts.semibold, fontSize: 13, flexShrink: 1, textAlign: 'center' },

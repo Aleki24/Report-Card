@@ -25,7 +25,7 @@ export default function PageHeader({ title, description, eyebrow, icon: Icon, hu
   return (
     <header className={cn('mb-6', className)}>
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav aria-label="Breadcrumb" className="mb-3 flex items-center gap-1.5">
+        <nav aria-label="Breadcrumb" className="mb-3 flex flex-wrap items-center gap-1.5">
           {breadcrumbs.map((crumb, i) => (
             <React.Fragment key={i}>
               {i > 0 && <ChevronRight className="size-3 text-muted-foreground" aria-hidden />}
@@ -42,15 +42,15 @@ export default function PageHeader({ title, description, eyebrow, icon: Icon, hu
       )}
 
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+        <div className="flex min-w-0 items-center gap-3 md:gap-3.5">
           {Icon && (
-            <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-md sm:size-12', tone.gradient)} aria-hidden>
-              <Icon className="size-5 sm:size-6" />
+            <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm', tone.gradient)} aria-hidden>
+              <Icon className="size-5" />
             </span>
           )}
           <div className="min-w-0">
-            {eyebrow && <p className={cn('mb-0.5 text-[11px] font-semibold tracking-widest uppercase', tone.text)}>{eyebrow}</p>}
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl xl:text-4xl">{title}</h1>
+            {eyebrow && <p className={cn('mb-1 text-[11px] font-semibold tracking-[0.09em] uppercase', tone.text)}>{eyebrow}</p>}
+            <h1 className="page-title text-foreground">{title}</h1>
             {description && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>}
           </div>
         </div>

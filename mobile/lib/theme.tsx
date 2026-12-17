@@ -184,9 +184,12 @@ export const fonts = {
     medium: 'PlusJakartaSans_500Medium',
     semibold: 'PlusJakartaSans_600SemiBold',
     bold: 'PlusJakartaSans_700Bold',
-    display: 'PlusJakartaSans_800ExtraBold',
+    display: 'PlusJakartaSans_700Bold',
     displayHeavy: 'PlusJakartaSans_800ExtraBold',
 } as const;
+
+/** Shared page title, with the foreground colour supplied by each surface. */
+export const pageTitle = { fontFamily: fonts.display, fontSize: 24, lineHeight: 31, letterSpacing: -0.6 } as const;
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
 
