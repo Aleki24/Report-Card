@@ -123,8 +123,8 @@ export function useSignInCodeVerification() {
 
     /** Activates the session once Clerk reports the sign-in finished. */
     const activateIfComplete = useCallback(async (result: SignInResource): Promise<boolean> => {
-        if (result.status !== 'complete') return false;
-        await setActive?.({ session: result.createdSessionId });
+        if (result.status !== 'complete' || !result.createdSessionId || !setActive) return false;
+        await setActive({ session: result.createdSessionId });
         return true;
     }, [setActive]);
 

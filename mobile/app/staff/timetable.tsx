@@ -11,11 +11,10 @@ export default function TimetableScreen() {
         <ModuleScreen
             screen="timetable"
             title="Timetable"
-            description="Generate a clash-free timetable from teaching loads, publish it to everyone, and arrange cover when teachers are away."
+            description={manager ? 'View lessons, plan a new timetable or arrange cover.' : 'Check lessons by day or week.'}
             tabs={[
-                // In working order for whoever builds it: set up, then the timetable, then cover.
+                { id: 'view', label: 'Lessons', render: () => <TimetableViewer canManage={manager} canBrowse={role !== 'STUDENT'} /> },
                 { id: 'build', label: 'Set up', visible: manager, render: () => <TimetableWizard /> },
-                { id: 'view', label: 'Timetable', render: () => <TimetableViewer canBrowse={role !== 'STUDENT'} /> },
                 { id: 'cover', label: 'Cover', visible: manager, render: () => <CoverPanel /> },
             ]}
         />

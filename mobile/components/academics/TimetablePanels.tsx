@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { DateField } from '@/components/DateField';
 import { Text, View } from 'react-native';
@@ -43,10 +44,13 @@ function useTimetablePdf() {
 }
 
 /** The published timetable: your own, or any class, teacher or room (for staff). */
-export function TimetableViewer({ canBrowse }: { canBrowse: boolean }) {
+export function TimetableViewer({ canBrowse, canManage = false }: { canBrowse: boolean; canManage?: boolean }) {
     const { colors } = useTheme();
     const api = useApi();
     const toast = useToast();
+    const router = useRouter();
+    const latest = useRef(0);
+    const [details, setDetails] = useState(false);
     const [view, setView] = useState<TimetableView>('mine');
     const [targetId, setTargetId] = useState('');
     const [data, setData] = useState<TimetableViewResult | null>(null);
@@ -54,17 +58,30 @@ export function TimetableViewer({ canBrowse }: { canBrowse: boolean }) {
     const rooms = useOpsList<{ id: string; name: string }>('rooms', {}, { enabled: canBrowse && view === 'room' });
 
     const load = useCallback(async () => {
+        const request = ++latest.current;
         if (view !== 'mine' && !targetId) return;
         setLoadError(null);
-        try { setData(await opsGet<TimetableViewResult>(api, withQuery('/api/academics/timetable/view', { view, id: targetId || undefined }))); }
+        try {
+            const result = await opsGet<TimetableViewResult>(api, withQuery('/api/academics/timetable/view', { view, id: targetId || undefined }));
+            if (latest.current === request) setData(result);
+        }
         catch (err) {
+            if (latest.current !== request) return;
+            setData(null);
             // With nothing on screen it says so, with Try again; it used to spin forever.
             const message = errorMessage(err, 'Could not load the timetable');
             setLoadError(message);
             toast.error(message);
         }
     }, [api, view, targetId, toast]);
-    useEffect(() => { void load(); }, [load]);
+    useEffect(() => { void load(); return () => { latest.current++; }; }, [load]);
+    const selectTarget = (id: string) => {
+        if (id === targetId) return;
+        latest.current++;
+        setData(null);
+        setLoadError(null);
+        setTargetId(id);
+    };
     useRefreshSignal(load);
     const pdf = useTimetablePdf();
 
@@ -72,10 +89,10 @@ export function TimetableViewer({ canBrowse }: { canBrowse: boolean }) {
         <View>
             {canBrowse ? (
                 <>
-                    <ChipSelect options={TIMETABLE_VIEWS.map((v) => ({ value: v.id, label: v.label }))} value={view} onChange={(v) => { setView(v); setTargetId(''); setData(null); }} />
-                    {view === 'class' ? <LookupField label="Class" lookup="streams" value={targetId} onChange={setTargetId} /> : null}
-                    {view === 'teacher' ? <LookupField label="Teacher" lookup="staff" value={targetId} onChange={setTargetId} /> : null}
-                    {view === 'room' ? <SelectField label="Room" options={rooms.rows.map((r) => ({ id: r.id, label: r.name }))} loading={rooms.loading} value={targetId} onChange={setTargetId} /> : null}
+                    <ChipSelect options={TIMETABLE_VIEWS.map((v) => ({ value: v.id, label: v.label }))} value={view} onChange={(v) => { if (v !== view) { latest.current++; setView(v); setTargetId(''); setData(null); setLoadError(null); } }} />
+                    {view === 'class' ? <LookupField label="Class" lookup="streams" value={targetId} onChange={selectTarget} /> : null}
+                    {view === 'teacher' ? <LookupField label="Teacher" lookup="staff" value={targetId} onChange={selectTarget} /> : null}
+                    {view === 'room' ? <SelectField label="Room" options={rooms.rows.map((r) => ({ id: r.id, label: r.name }))} loading={rooms.loading} value={targetId} onChange={selectTarget} /> : null}
                 </>
             ) : null}
             {!data ? (
@@ -83,11 +100,15 @@ export function TimetableViewer({ canBrowse }: { canBrowse: boolean }) {
                     : loadError ? <ErrorBanner message={loadError} onRetry={() => void load()} />
                     : <LoadingView />
             ) : !data.published ? (
-                <EmptyState title="No timetable has been published yet." />
+                <EmptyState title="No published timetable yet" description={canManage ? 'Check the school day and teaching assignments, then review a draft before publishing.' : 'Lessons will appear when the school publishes its timetable.'}
+                    action={canManage ? <Button label="Open setup & drafts" onPress={() => router.setParams({ tab: 'build' })} /> : undefined} />
             ) : data.lessons.length === 0 ? (
-                <EmptyState title="No lessons on this timetable." />
+                <EmptyState title="No lessons on this timetable" description={view === 'mine' && canBrowse ? 'Choose a class, teacher or room above.' : undefined}
+                    action={canBrowse ? <Button variant="secondary" label="Whole-school PDF" loading={pdf.busy === 'master'} onPress={() => void pdf.save({ view: 'master' }, 'master-timetable.pdf')} /> : undefined} />
             ) : (
                 <>
+                    <Button variant="ghost" size="sm" label={details ? 'Hide summary & downloads' : 'Week summary & PDFs'} onPress={() => setDetails(!details)} />
+                    {details && <>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm }}>
                         {weekSummary(data.lessons).map(([label, value]) => (
                             <View key={label} style={{ backgroundColor: colors.mutedBg, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}>
@@ -100,7 +121,8 @@ export function TimetableViewer({ canBrowse }: { canBrowse: boolean }) {
                         <Button size="sm" variant="secondary" label="Download PDF" loading={pdf.busy === view} onPress={() => void pdf.save({ view, id: targetId || undefined }, 'timetable.pdf')} />
                         {canBrowse ? <Button size="sm" variant="secondary" label="Whole-school PDF" loading={pdf.busy === 'master'} onPress={() => void pdf.save({ view: 'master' }, 'master-timetable.pdf')} /> : null}
                     </ButtonRow>
-                    <TimetableGrid config={data.config} lessons={data.lessons} mode={data.mode} />
+                    </>}
+                    <TimetableGrid key={view + targetId} config={data.config} lessons={data.lessons} mode={data.mode} />
                 </>
             )}
         </View>

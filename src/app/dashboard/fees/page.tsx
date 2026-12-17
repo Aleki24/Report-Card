@@ -2,14 +2,14 @@
 
 import PageHeader from '@/components/dashboard/PageHeader';
 import React, { Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { Plus, Search, Edit3, Trash2, Wallet, ArrowUpRight, Clock, AlertTriangle, Upload, FileText, CircleDollarSign, History, Download, Ban, Receipt, Layers, UsersRound, ChartColumn, ScanSearch, BookOpenCheck, Split, HeartPulse } from 'lucide-react';
+import { Plus, Search, Edit3, Trash2, Wallet, LayoutGrid, Upload, FileText, CircleDollarSign, History, Download, Ban, Receipt, Layers, UsersRound, ChartColumn, ScanSearch, BookOpenCheck, Split, HeartPulse } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '@/lib/api-error-message';
 import { requestJson, jsonBody } from '@/lib/api-error-message';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { PageTabs, useUrlTab, type PageTab } from '@/components/ui/PageTabs';
-import { DataTable, LoadError, StatTile, TermSelect, type TermSelectYear } from '@/components/ui';
+import { DataTable, LoadError, TermSelect, type TermSelectYear } from '@/components/ui';
 import { FeeAccountDrawer } from '@/components/fees/FeeAccountDrawer';
 import { DefaultersPanel, type DefaulterFocus } from '@/components/fees/DefaultersPanel';
 import { CollectionsPanel } from '@/components/fees/CollectionsPanel';
@@ -29,13 +29,13 @@ import Link from 'next/link';
 import { feeReceiptUrl, type FeeAccountLearner, type FeeAccountTerm } from '@/lib/fee-account';
 import { cn } from '@/lib/utils';
 import { findActiveTermId } from '@/lib/term-calendar';
-import { isOverdue, totalOwed, FEE_PAYMENT_METHODS, PAYMENT_REFERENCE, paymentCode, referenceProblem, type FeePayment, type FeePaymentMethod } from '@/lib/fees';
+import { isOverdue, feeAmount, feeSummary, afterPayment, FEE_PAYMENT_METHODS, PAYMENT_REFERENCE, paymentCode, referenceProblem, type FeePayment, type FeePaymentMethod } from '@/lib/fees';
 import { SCHOOL_TIME_ZONE } from '@/lib/dates';
 import { FEATURE_ICONS } from '@/components/ui/featureIcons';
 
 
 
-type FeesMode = 'overview' | 'list' | 'payments' | 'reconcile' | 'daybook' | 'batch' | 'defaulters' | 'collections';
+type FeesMode = 'tools' | 'overview' | 'list' | 'payments' | 'reconcile' | 'daybook' | 'batch' | 'defaulters' | 'collections';
 
 
 
@@ -46,21 +46,26 @@ const receiptUrl = feeReceiptUrl;
 
 
 const FEES_TABS: readonly PageTab<FeesMode>[] = [
-    // Finance staff land here: the health check and this term against last.
-    { id: 'overview', label: 'Overview', icon: HeartPulse, hue: 'rose' },
-    { id: 'list', label: 'Fee records', shortLabel: 'Records', icon: FileText, hue: 'emerald' },
-    // The school-wide log exposes every receipt; it is admin-only on the server.
-    { id: 'payments', label: 'Payments', icon: Receipt, hue: 'blue' },
-    // Matching money to learners: the unmatched queue and statement uploads.
-    { id: 'reconcile', label: 'Reconcile', icon: ScanSearch, hue: 'amber' },
-    { id: 'daybook', label: 'Day book', icon: BookOpenCheck, hue: 'teal' },
-    { id: 'batch', label: 'Batch entry', shortLabel: 'Batch', icon: Layers, hue: 'violet' },
+    { id: 'list', label: 'Balances', icon: Wallet, hue: 'emerald' },
+    { id: 'payments', label: 'Receipts', icon: Receipt, hue: 'blue' },
     { id: 'defaulters', label: 'Who owes', icon: UsersRound, hue: 'amber' },
-    { id: 'collections', label: 'Collections', icon: ChartColumn, hue: 'teal' },
+    { id: 'tools', label: 'More', icon: LayoutGrid, hue: 'violet' },
+    { id: 'batch', label: 'Class billing & batch entry', icon: Layers, hue: 'violet' },
+    { id: 'reconcile', label: 'Match M-Pesa & bank payments', icon: ScanSearch, hue: 'amber' },
+    { id: 'daybook', label: 'Close the day', icon: BookOpenCheck, hue: 'teal' },
+    { id: 'collections', label: 'Collections report', icon: ChartColumn, hue: 'teal' },
+    { id: 'overview', label: 'Term overview', icon: HeartPulse, hue: 'rose' },
 ];
 
-/** Tabs about the whole school rather than one term's records: no term KPIs over them. */
-const REPORT_MODES: ReadonlySet<FeesMode> = new Set<FeesMode>(['overview', 'reconcile', 'daybook', 'defaulters', 'collections']);
+const DAILY = new Set<FeesMode>(['list', 'payments', 'defaulters', 'tools']);
+const TOOL_HINT: Partial<Record<FeesMode, string>> = {
+    batch: 'Set fees for a class or enter several payments together.',
+    reconcile: 'Match Paybill transactions and statement entries to learners.',
+    daybook: 'Check receipts against cash, bank and mobile money totals.',
+    collections: 'Compare payments across classes and dates.',
+    overview: 'See how this term compares with the previous one.',
+};
+
 /** Tabs only finance staff see (school-wide money). */
 const FINANCE_ONLY_MODES: ReadonlySet<FeesMode> = new Set<FeesMode>(['overview', 'payments', 'reconcile', 'daybook', 'defaulters', 'collections']);
 
@@ -93,11 +98,14 @@ function FeesPageInner() {
     const [defaultersFocus, setDefaultersFocus] = useState<DefaulterFocus | undefined>(undefined);
     const visibleTabs = useMemo(
         () => FEES_TABS
-            .filter(t => !FINANCE_ONLY_MODES.has(t.id) || canViewAll)
+            .filter(t => t.id === 'batch' ? canManageFees || canCollect :
+                t.id === 'tools' ? canViewAll || canManageFees || canCollect : !FINANCE_ONLY_MODES.has(t.id) || canViewAll)
             .map(t => (t.id === 'reconcile' && unmatchedCount > 0 ? { ...t, badge: unmatchedCount } : t)),
-        [canViewAll, unmatchedCount],
+        [canViewAll, canManageFees, canCollect, unmatchedCount],
     );
     const [mode, selectMode] = useUrlTab(visibleTabs, 'view');
+    const primary = visibleTabs.filter(t => DAILY.has(t.id));
+    const active = DAILY.has(mode) ? mode : 'tools';
     const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
     const [confirming, setConfirming] = useState(false);
     const [fees, setFees] = useState<FeeRecord[]>([]);
@@ -210,9 +218,8 @@ function FeesPageInner() {
             if (tData.data) {
                 setTerms(tData.data.map(t => ({ id: t.id, name: t.name, academic_year_id: t.academic_year_id })));
                 // Auto-select the active term (Kenyan calendar), falling back to the first
-                if (!selectedTerm && tData.data.length > 0) {
-                    setSelectedTerm(findActiveTermId(tData.data) || tData.data[0].id);
-                }
+                const activeTerm = findActiveTermId(tData.data);
+                if (activeTerm) setSelectedTerm(previous => previous || activeTerm);
             }
             if (gsData.data) {
                 setGradeStreams(gsData.data);
@@ -224,8 +231,8 @@ function FeesPageInner() {
 
     const filtered = useMemo(() => {
         let result = fees;
-        if (search) {
-            const q = search.toLowerCase();
+        if (search.trim()) {
+            const q = search.trim().toLowerCase();
             result = result.filter(f =>
                 f.studentName?.toLowerCase().includes(q) ||
                 f.admissionNumber?.toLowerCase().includes(q)
@@ -241,15 +248,9 @@ function FeesPageInner() {
     // The totals follow the class filter, so a class's collection can be read
     // on its own; search and status only narrow the list.
     const kpiFees = useMemo(() => (streamFilter ? fees.filter(f => f.gradeStreamId === streamFilter) : fees), [fees, streamFilter]);
-    const kpi = useMemo(() => {
-        const expected = kpiFees.reduce((s, f) => s + f.totalFee, 0);
-        const collected = kpiFees.reduce((s, f) => s + f.paidAmount, 0);
-        const outstanding = totalOwed(kpiFees);
-        const overdue = kpiFees.filter(f => isOverdue(f.dueDate, f.balance));
-        const overdueAmount = overdue.reduce((s, f) => s + f.balance, 0);
-        const collectionRate = expected > 0 ? Math.round((collected / expected) * 100) : 0;
-        return { expected, collected, outstanding, overdueCount: overdue.length, overdueAmount, collectionRate, records: kpiFees.length };
-    }, [kpiFees]);
+    const kpi = useMemo(() => feeSummary(kpiFees), [kpiFees]);
+    const entered = feeAmount(payAmount);
+    const remaining = payingFee && entered ? afterPayment(payingFee.balance, entered) : null;
 
     // Students who've left the school shouldn't show up as billing targets for new records.
     const activeStudents = useMemo(() => students.filter(s => !s.status || s.status === 'ACTIVE'), [students]);
@@ -279,7 +280,7 @@ function FeesPageInner() {
         if (studentsRequested.current) return;
         studentsRequested.current = true;
         fetch('/api/school/data?type=students')
-            .then(r => r.json())
+            .then(r => r.ok ? r.json() : Promise.reject())
             .then((json: { data?: StudentApiRow[] }) => setStudents((json.data ?? []).map(toStudentOption)))
             .catch(() => { studentsRequested.current = false; toast.error('Could not load the student list. Try again.'); });
     };
@@ -307,7 +308,8 @@ function FeesPageInner() {
     };
 
     const handleSave = async () => {
-        if (!formTotal) return;
+        const total = feeAmount(formTotal);
+        if (total === null) { toast.error('Enter a valid fee in KSh.'); return; }
         if (!editingFee && (!formStudent || !formTerm)) {
             toast.error('Choose a student and a term.');
             return;
@@ -315,18 +317,21 @@ function FeesPageInner() {
         setSaving(true);
         try {
             const details = {
-                total_fee: parseFloat(formTotal),
+                total_fee: total,
                 due_date: formDueDate || null,
                 notes: formNotes || null,
             };
             if (editingFee) {
                 await requestJson(`/api/school/fees/${editingFee.id}`, jsonBody('PATCH', details));
             } else {
-                await requestJson('/api/school/fees', jsonBody('POST', { student_id: formStudent, term_id: formTerm, ...details }));
+                await requestJson('/api/school/fees', jsonBody('POST', { student_id: formStudent, term_id: formTerm, create_only: true, ...details }));
             }
             setShowAddModal(false);
             toast.success(editingFee ? 'Fee record updated' : 'Fee record added');
-            await fetchFees();
+            if (!editingFee && selectedTerm !== formTerm) {
+                setLoading(true);
+                setSelectedTerm(formTerm);
+            } else await fetchFees();
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to save the fee record');
         } finally {
@@ -402,10 +407,10 @@ function FeesPageInner() {
     };
 
     const submitPayment = async () => {
-        if (!payingFee) return;
-        const amountValue = parseFloat(payAmount);
-        if (!payAmount || isNaN(amountValue) || amountValue <= 0) {
-            setPayError('Enter a valid amount greater than 0.');
+        if (!payingFee || !canCollect || paySaving) return;
+        const amountValue = entered;
+        if (!amountValue) {
+            setPayError('Enter the amount received in KSh, with up to two decimal places.');
             return;
         }
         const refProblem = referenceProblem(payMethod, payReference);
@@ -504,16 +509,16 @@ function FeesPageInner() {
                 eyebrow="Finance"
                 icon={FEATURE_ICONS.fees}
                 hue="emerald"
-                description="Bill students each term, record payments and track what is still owed."
-                action={
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:items-end">
+                description={mode === 'list' ? (canCollect ? 'Find a learner by name or admission number. Record a payment or open their account for a statement.' : 'Find a learner to see their balance and payment history.') : undefined}
+                action={['list', 'payments', 'defaulters'].includes(mode) &&
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
                     <label className="col-span-2 flex flex-col gap-1.5 sm:w-56">
-                        <span className="text-xs font-medium text-muted-foreground">Term</span>
+                        <span className="text-xs font-medium text-muted-foreground">{mode === 'defaulters' ? 'Term for reminders' : 'Term'}</span>
                         <TermSelect
                             terms={terms}
                             years={years}
                             value={selectedTerm}
-                            onChange={v => { setSelectedTerm(v); setLoading(true); }}
+                            onChange={v => { if (v !== selectedTerm) { setSelectedTerm(v); setLoading(true); } }}
                             emptyLabel="All terms"
                         />
                     </label>
@@ -526,22 +531,33 @@ function FeesPageInner() {
                             <Download className="size-4" aria-hidden="true" />Export
                         </button>
                     )}
-                    {canManageFees && (
-                        <button className={cn('btn-primary h-11', mode === 'batch' && 'col-span-2')} onClick={openAdd}>
-                            <Plus className="size-4" aria-hidden="true" />Add record
+                    {canManageFees && mode === 'list' && (
+                        <button className="btn-primary h-11" onClick={openAdd}>
+                            <Plus className="size-4" aria-hidden="true" />Bill learner
                         </button>
                     )}
                 </div>
                 }
             />
 
-            <PageTabs tabs={visibleTabs} active={mode} onSelect={next => { setDefaultersFocus(undefined); changeMode(next); }} label="Fees views" idPrefix="fees" />
+            {primary.length > 1 && <PageTabs tabs={primary} active={active} onSelect={next => { setDefaultersFocus(undefined); changeMode(next); }} label="Fees views" idPrefix="fees" />}
+            {!DAILY.has(mode) && <div className="mb-4 flex flex-wrap items-center gap-3">
+                <button type="button" className="btn-secondary" onClick={() => changeMode('tools')}>← All tools</button>
+                <h2 className="font-bold">{visibleTabs.find(t => t.id === mode)?.label}</h2>
+            </div>}
+            {mode === 'tools' && <div className="mb-5 grid gap-3 md:grid-cols-2">
+                {visibleTabs.filter(t => !DAILY.has(t.id)).map(({id, label, icon: Icon, badge}) =>
+                    <button type="button" key={id} onClick={() => changeMode(id)} className="flex items-start gap-3 rounded-2xl border border-border bg-card p-4 text-left hover:border-primary">
+                        <Icon aria-hidden className="mt-1 size-5 shrink-0 text-primary" />
+                        <span><strong className="block text-sm">{label} {badge ? '(' + badge + ')' : ''}</strong>
+                            <span className="text-sm text-muted-foreground">{TOOL_HINT[id]}</span></span>
+                    </button>)}
+            </div>}
 
             {unmatchedCount > 0 && mode !== 'reconcile' && (
                 <div role="status" className="mb-4 flex flex-col gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-sm">
                         <span className="font-semibold">{unmatchedCount} payment{unmatchedCount === 1 ? '' : 's'} waiting to be matched to a learner.</span>{' '}
-                        <span className="text-muted-foreground">The account number didn&apos;t match anyone. Each one shows who it most likely belongs to; match them this week, before parents ask.</span>
                     </p>
                     <button type="button" className="btn-secondary w-full shrink-0 sm:w-auto" onClick={() => changeMode('reconcile')}>
                         {canCollect ? 'Match payments' : 'View payments'}
@@ -550,7 +566,7 @@ function FeesPageInner() {
             )}
 
             {/* Fee structures and invoicing, and the payment channels, live on their own pages. */}
-            {canManageFees && (
+            {mode === 'tools' && canManageFees && (
                 <nav aria-label="Fee setup" className="-mt-1 mb-4 flex flex-wrap gap-x-4 gap-y-1 text-xs">
                     {hasModule('fee_structures') && <Link href="/dashboard/billing" className="font-medium text-primary hover:underline">Fee structures, invoicing &amp; bursaries →</Link>}
                     <Link href="/dashboard/settings?tab=payments" className="font-medium text-primary hover:underline">M-Pesa, Pesapal &amp; bank accounts →</Link>
@@ -558,38 +574,25 @@ function FeesPageInner() {
                 </nav>
             )}
 
-            {!REPORT_MODES.has(mode) && (<>
-            {/* ── KPI Cards ── */}
-            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatTile icon={Wallet} hue="blue" label="Expected" value={feesError ? '—' : formatCurrency(kpi.expected)} hint={feesError ? undefined : `${kpi.records} record${kpi.records === 1 ? '' : 's'}${streamFilter ? ` · ${gradeStreams.find(g => g.id === streamFilter)?.full_name ?? 'this class'}` : ''}`} />
-                <StatTile icon={ArrowUpRight} label="Collected" value={feesError ? '—' : formatCurrency(kpi.collected)} hint={feesError ? undefined : `${kpi.collectionRate}% collection rate`} tone="good" />
-                <StatTile icon={Clock} label="Outstanding" value={feesError ? '—' : formatCurrency(kpi.outstanding)} hint={feesError ? undefined : 'unpaid balance'} tone={kpi.outstanding > 0 ? 'warn' : 'default'} />
-                <StatTile icon={AlertTriangle} label="Overdue" value={feesError ? '—' : formatCurrency(kpi.overdueAmount)} hint={feesError ? undefined : `${kpi.overdueCount} overdue record(s)`} tone={kpi.overdueCount > 0 ? 'bad' : 'default'} />
-            </div>
+            {mode === 'list' && !loading && !feesError && fees.length > 0 && (
+                <section className="mb-4 rounded-2xl border border-border bg-card p-4" aria-label="Fee totals">
+                    <div className="mb-3 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+                        <span>{gradeStreams.find(g => g.id === streamFilter)?.full_name ?? 'All classes'} · {kpiFees.length} bills</span>
+                        {canManageFees && <button className="font-semibold text-primary" onClick={openBatch}>Bill a class →</button>}
+                    </div>
+                    <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                        {[['Billed', kpi.billed], ['Received', kpi.received], ['Still owed', kpi.owed], ['Overdue', kpi.overdue]].map(([label, amount]) =>
+                            <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt>
+                                <dd className={cn('mt-1 break-words text-lg font-bold tabular-nums', label === 'Received' && 'text-emerald-600', label === 'Overdue' && kpi.late > 0 && 'text-destructive')}>{formatCurrency(Number(amount))}</dd></div>)}
+                    </dl>
+                    <p className="mt-3 text-xs text-muted-foreground">
+                        {kpi.coverage !== null && `${kpi.coverage}% of bills covered · `}{kpi.late} overdue
+                        {kpi.credit > 0 && ` · ${formatCurrency(kpi.credit)} held as credit on individual bills`}
+                    </p>
+                </section>
+            )}
 
-            {/* ── Collection meter ── */}
-            <div className="mb-5 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-xs">
-                    <span className="font-semibold text-foreground">Collection progress</span>
-                    <span className="text-muted-foreground">
-                        {kpi.collectionRate}% collected · {kpi.collectionRate >= 80 ? 'Healthy' : kpi.collectionRate >= 50 ? 'Moderate' : 'Needs attention'}
-                    </span>
-                </div>
-                <div
-                    role="meter"
-                    aria-label="Share of expected fees collected"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={Math.min(100, kpi.collectionRate)}
-                    className="h-2.5 w-full overflow-hidden rounded-full bg-primary/15"
-                >
-                    <div className={cn('h-full rounded-full transition-[width] duration-500', kpi.collectionRate >= 80 ? 'bg-emerald-500' : kpi.collectionRate >= 50 ? 'bg-primary' : 'bg-amber-500')} style={{ width: `${Math.min(100, kpi.collectionRate)}%` }} />
-                </div>
-            </div>
-
-            </>)}
-
-            <div role="tabpanel" id="fees-panel" aria-labelledby={`fees-tab-${mode}`}>
+            <div role="tabpanel" id="fees-panel" aria-labelledby={primary.length > 1 ? `fees-tab-${active}` : undefined}>
             {mode === 'overview' && <FeesOverviewPanel onGo={target => { setDefaultersFocus(target.focus); changeMode(target.tab); }} />}
             {mode === 'defaulters' && (
                 <DefaultersPanel
@@ -613,7 +616,7 @@ function FeesPageInner() {
             {/* ════════════════════════════════════════════ */}
             {/* BATCH ENTRY MODE                           */}
             {/* ════════════════════════════════════════════ */}
-            {mode === 'batch' && <BatchEntryPanel streams={gradeStreams} terms={terms} years={years} canManageFees={canManageFees} onSaved={fetchFees} />}
+            {mode === 'batch' && <BatchEntryPanel initialTerm={selectedTerm} canCollect={canCollect} streams={gradeStreams} terms={terms} years={years} canManageFees={canManageFees} onSaved={fetchFees} />}
 
             {/* ════════════════════════════════════════════ */}
             {/* PAYMENTS LOG (school-wide transactions)       */}
@@ -677,10 +680,10 @@ function FeesPageInner() {
                             <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-primary/10 flex items-center justify-center">
                                 <Wallet size={32} className="text-primary" />
                             </div>
-                            <h3 className="text-lg font-bold mb-2">No Fee Records Yet</h3>
+                            <h3 className="text-lg font-bold mb-2">No bills for this selection</h3>
                             <p className={cn('text-sm text-muted-foreground max-w-md mx-auto leading-relaxed', canManageFees && 'mb-8')}>
                                 {canManageFees
-                                    ? 'Get started by setting up fee structures, adding individual records, or importing data in bulk for your classes.'
+                                    ? 'Bill one learner or a class for the term. Record each payment as it comes in, including instalments.'
                                     : 'The bursar or an admin bills learners first; payments can be recorded here once a learner has a fee record.'}
                             </p>
                             {canManageFees && (
@@ -692,7 +695,7 @@ function FeesPageInner() {
                                     <div className="w-10 h-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center mb-3">
                                         <FileText size={20} />
                                     </div>
-                                    <h4 className="font-bold text-sm mb-1">Add a fee record</h4>
+                                    <h4 className="font-bold text-sm mb-1">Bill one learner</h4>
                                 </button>
                                 <button
                                     className="rounded-2xl border border-border/70 bg-card p-5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
@@ -701,7 +704,7 @@ function FeesPageInner() {
                                     <div className="w-10 h-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center mb-3">
                                         <Upload size={20} />
                                     </div>
-                                    <h4 className="font-bold text-sm mb-1">Batch entry</h4>
+                                    <h4 className="font-bold text-sm mb-1">Bill a class</h4>
                                 </button>
                             </div>
                             )}
@@ -718,7 +721,7 @@ function FeesPageInner() {
                                         </div>
                                     ),
                                 },
-                                { key: 'expected', header: 'Expected Fee', numeric: true, render: fee => fee.totalFee.toLocaleString() },
+                                { key: 'expected', header: 'Billed (KSh)', numeric: true, render: fee => fee.totalFee.toLocaleString() },
                                 {
                                     key: 'paid', header: 'Paid', numeric: true,
                                     render: fee => (
@@ -731,13 +734,13 @@ function FeesPageInner() {
                                     key: 'balance', header: 'Balance', numeric: true,
                                     render: fee => (
                                         <span className="font-semibold" style={{ color: balanceColor(fee.balance) }}>
-                                            {fee.balance.toLocaleString()}
+                                            {fee.balance < 0 ? 'Credit ' + formatCurrency(-fee.balance) : fee.balance.toLocaleString()}
                                         </span>
                                     ),
                                 },
-                                { key: 'status', header: 'Status', render: fee => statusBadge(fee.status) },
+                                { key: 'status', header: 'Status', render: fee => isOverdue(fee.dueDate, fee.balance) ? <span className="font-semibold text-destructive">Overdue</span> : statusBadge(fee.status) },
                                 {
-                                    key: 'activity', header: 'Last Payment Activity', hideOnMobile: true,
+                                    key: 'activity', header: 'Notes & last update', hideOnMobile: true,
                                     render: fee => (
                                         <div className="text-xs text-muted-foreground">
                                             <div>{fee.notes || '—'}</div>
@@ -751,7 +754,7 @@ function FeesPageInner() {
                             onRowClick={fee => { if (fee.studentId) setAccount({ studentId: fee.studentId, name: fee.studentName }); }}
                             rowActions={fee => (
                                 <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                                    <button className="btn-primary h-8 rounded-lg px-3 text-xs" onClick={() => openPay(fee)} title="Record a payment" aria-label={`Record payment for ${fee.studentName ?? 'student'}`}><CircleDollarSign className="size-3.5" aria-hidden="true" />Pay</button>
+                                    {canCollect && <button className="btn-primary h-9 rounded-lg px-3 text-xs" onClick={() => openPay(fee)} title="Record a payment" aria-label={`Record payment for ${fee.studentName ?? 'student'}`}><CircleDollarSign className="size-3.5" aria-hidden="true" />Record</button>}
                                     <button className="btn-icon text-muted-foreground hover:text-foreground" onClick={() => openHistory(fee)} title="Payment history" aria-label={`Payment history for ${fee.studentName ?? 'student'}`}><History size={14} /></button>
                                     {canManageFees && <button className="btn-icon text-muted-foreground hover:text-foreground" onClick={() => openEdit(fee)} title="Edit" aria-label={`Edit fee record for ${fee.studentName ?? 'student'}`}><Edit3 size={14} /></button>}
                                     {canManageFees && <button className="btn-icon text-destructive/80 hover:text-destructive" onClick={() => handleDelete(fee)} title="Delete" aria-label={`Delete fee record for ${fee.studentName ?? 'student'}`}><Trash2 size={14} /></button>}
@@ -768,11 +771,11 @@ function FeesPageInner() {
                     <Modal
                         isOpen={showAddModal}
                         onClose={() => setShowAddModal(false)}
-                        title={editingFee ? 'Edit fee record' : 'Add fee record'}
+                        title={editingFee ? 'Edit bill' : 'Bill a learner'}
                         footer={<>
                             <button className="btn-secondary" onClick={() => setShowAddModal(false)}>Cancel</button>
                             <button className="btn-primary" onClick={handleSave} disabled={saving || !formTotal}>
-                                {saving ? 'Saving…' : editingFee ? 'Save changes' : 'Create record'}
+                                {saving ? 'Saving…' : editingFee ? 'Save changes' : 'Create bill'}
                             </button>
                         </>}
                     >
@@ -844,7 +847,7 @@ function FeesPageInner() {
 
                     {/* ── Record Payment ── */}
                     <Modal
-                        isOpen={!!payingFee}
+                        isOpen={canCollect && !!payingFee}
                         onClose={() => setPayingFee(null)}
                         title="Record payment"
                         footer={<>
@@ -863,14 +866,11 @@ function FeesPageInner() {
                                     </div>
                                 </div>
                                 <div>
-                                    <label htmlFor="pay-amount" className="mb-2 block text-xs font-semibold text-muted-foreground">Amount (KSh) *</label>
-                                    <input id="pay-amount" type="number" inputMode="decimal" min="0" step="0.01" value={payAmount} onChange={e => setPayAmount(e.target.value)} className="input-field w-full" />
-                                    {payingFee.balance > 0 && (
-                                        <p className="mt-1 text-[11px] text-muted-foreground">
-                                            Balance {formatCurrency(payingFee.balance)}
-                                            {Number(payAmount) > payingFee.balance && ' · more than the balance; the extra is kept as credit (overpaid)'}
-                                        </p>
-                                    )}
+                                    <label htmlFor="pay-amount" className="mb-2 block text-xs font-semibold text-muted-foreground">Amount received (KSh) *</label>
+                                    <input id="pay-amount" type="text" inputMode="decimal" value={payAmount} onChange={e => setPayAmount(e.target.value)} className="input-field w-full" />
+                                    {remaining !== null && <p role="status" className="mt-2 rounded-lg bg-muted px-3 py-2 text-sm font-semibold">
+                                        {remaining === 0 ? 'Paid in full after this payment' : remaining > 0 ? 'Balance after payment · ' + formatCurrency(remaining) : 'Credit after payment · ' + formatCurrency(-remaining)}
+                                    </p>}
                                 </div>
                                 <div>
                                     <label htmlFor="pay-date" className="mb-2 block text-xs font-semibold text-muted-foreground">Date paid</label>
@@ -879,7 +879,7 @@ function FeesPageInner() {
                                 </div>
                                 <div>
                                     <label htmlFor="pay-method" className="mb-2 block text-xs font-semibold text-muted-foreground">Payment method</label>
-                                    <select id="pay-method" value={payMethod} onChange={e => setPayMethod(e.target.value as FeePaymentMethod)} className="input-field w-full">
+                                    <select id="pay-method" value={payMethod} onChange={e => { setPayMethod(e.target.value as FeePaymentMethod); setPayReference(''); setPayError(''); }} className="input-field w-full">
                                         {FEE_PAYMENT_METHODS.map(m => (
                                             <option key={m} value={m}>{methodLabel(m)}</option>
                                         ))}

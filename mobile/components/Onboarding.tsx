@@ -34,6 +34,10 @@ export function Onboarding() {
     const { baseRole, reload } = useCurrentUser();
     const [approval, setApproval] = useState<Approval | null>(null);
     const [checked, setChecked] = useState(false);
+    const [approvalError, setApprovalError] = useState(false);
+    const [approvalAttempt, retryApproval] = useState(0);
+    const [gradeError, setGradeError] = useState(false);
+    const [gradeAttempt, retryGrades] = useState(0);
     // A code verified on the activation screen before choosing Google.
     const [handedOff] = useState(takePendingInviteCode);
     const [mode, setMode] = useState<Mode>(handedOff ? 'join' : baseRole === 'ADMIN' ? 'school' : 'choose');
@@ -44,22 +48,41 @@ export function Onboarding() {
     const [busy, setBusy] = useState(false);
 
     useEffect(() => {
+        let live = true;
         api.get<Approval>('/api/school/approval-status')
-            .then((d) => { if (d.hasSchool) setApproval(d); })
-            .catch(() => undefined)
-            .finally(() => setChecked(true));
-    }, [api]);
+            .then(d => {
+                if (!live) return;
+                if (typeof d.hasSchool !== 'boolean') throw new Error('Unable to check approval');
+                setApproval(d.hasSchool && !handedOff ? d : null);
+            })
+            .catch(() => { if (live && !handedOff) setApprovalError(true); })
+            .finally(() => { if (live) setChecked(true); });
+        return () => { live = false; };
+    }, [api, approvalAttempt, handedOff]);
+
+    const checkAgain = () => {
+        setChecked(false);
+        setApprovalError(false);
+        retryApproval(n => n + 1);
+        reload();
+    };
 
     useEffect(() => {
         if (mode !== 'school' || grades.length > 0) return;
+        let live = true;
         api.get<{ grades: StandardGrade[] }>('/api/school/onboarding')
-            .then((d) => setGrades(d.grades))
-            .catch((err: unknown) => toast.error(errorMessage(err, 'Could not load the grade list')));
-    }, [api, mode, grades.length, toast]);
+            .then(d => {
+                if (!Array.isArray(d.grades) || !d.grades.length) throw new Error('No grades available');
+                if (live) { setGrades(d.grades); setGradeError(false); }
+            })
+            .catch(() => { if (live) setGradeError(true); });
+        return () => { live = false; };
+    }, [api, mode, grades.length, gradeAttempt]);
 
     const set = <K extends keyof OnboardingState>(k: K, v: OnboardingState[K]) => setState((s) => ({ ...s, [k]: v }));
 
     const next = async () => {
+        if (busy) return;
         const problem = onboardingStepProblem(step, state, grades);
         if (problem) { toast.error(problem); return; }
         if (step < ONBOARDING_STEPS.length) { setStep(step + 1); return; }
@@ -77,6 +100,7 @@ export function Onboarding() {
     };
 
     const join = async (inviteCode: string = code) => {
+        if (busy) return;
         if (inviteCode.length !== INVITE_CODE_LENGTH) { toast.error(`Enter the ${INVITE_CODE_LENGTH}-character invite code from your school`); return; }
         setBusy(true);
         try {
@@ -112,6 +136,10 @@ export function Onboarding() {
     );
 
     if (!checked) return <LoadingView />;
+    if (approvalError && mode !== 'join') return frame(<>
+        <ErrorBanner message="Could not check your school request." onRetry={checkAgain} />
+        <Button label="Join with a code" onPress={() => setMode('join')} />
+    </>);
 
     if (approval?.status === 'PENDING_APPROVAL' || approval?.status === 'REJECTED') {
         const waiting = approval.status === 'PENDING_APPROVAL';
@@ -126,7 +154,7 @@ export function Onboarding() {
                 {!waiting && approval.note ? <Notice tone="info" message={approval.note} /> : null}
                 <Text style={styles.muted}>Joining a school that already uses Skulbase? Ask your administrator for an invite code — you won't need this request.</Text>
                 <ButtonRow>
-                    {waiting ? <Button variant="secondary" label="Check again" onPress={reload} /> : null}
+                    <Button variant="secondary" label="Check again" onPress={checkAgain} />
                     <Button label="I have an invite code" onPress={() => { setApproval(null); setMode('join'); }} />
                 </ButtonRow>
             </Card>,
@@ -202,7 +230,7 @@ export function Onboarding() {
                     />
                 )) : null}
                 {step === 4 ? (
-                    grades.length === 0 ? <LoadingView /> : grades.filter((g) => state.curricula.includes(g.curriculum)).map((g) => {
+                    gradeError ? <ErrorBanner message="Could not load grades." onRetry={() => { setGradeError(false); retryGrades(n => n + 1); }} /> : grades.length === 0 ? <LoadingView /> : grades.filter((g) => state.curricula.includes(g.curriculum)).map((g) => {
                         const plan = state.classPlans[g.id];
                         return (
                             <View key={g.id} style={styles.grade}>

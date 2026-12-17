@@ -44,7 +44,7 @@ export default function SignInScreen() {
     const [error, setError] = useState<string | null>(null);
 
     const handleSignIn = useCallback(async () => {
-        if (!isLoaded || !signIn) return;
+        if (!isLoaded || !signIn || loading || google.loading) return;
         setError(null);
         google.clearError();
         setLoading(true);
@@ -60,9 +60,9 @@ export default function SignInScreen() {
         } finally {
             setLoading(false);
         }
-    }, [isLoaded, signIn, identifier, password, verification, google]);
+    }, [isLoaded, signIn, identifier, password, verification, google, loading]);
 
-    const canSubmit = identifier.trim().length > 0 && password.length > 0;
+    const canSubmit = isLoaded && identifier.trim().length > 0 && password.length > 0;
 
     return (
         <AuthShell

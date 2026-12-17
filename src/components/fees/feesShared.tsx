@@ -131,8 +131,7 @@ export function timeAgo(dateStr: string): string {
 
 /** Today as YYYY-MM-DD in the viewer's time zone (what a date input shows). */
 export function todayIso(): string {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
 }
 
 /** Runs `task` over `items`, at most `limit` at a time. */

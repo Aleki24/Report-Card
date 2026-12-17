@@ -48,7 +48,9 @@ export function TimetableGrid({ config, lessons, mode, selectedId, onCellPress, 
     const { width } = useWindowDimensions();
     const now = useSchoolNow();
     // Opens on today, or the next school day, rather than always on Monday.
-    const [phoneDay, setPhoneDay] = useState(() => config.days.find((d) => d >= now.day) ?? config.days[0]);
+    const [pickedDay, setPhoneDay] = useState<number | null>(null);
+    const phoneDay = pickedDay !== null && config.days.includes(pickedDay) ? pickedDay : (config.days.find(d => d >= now.day) ?? config.days[0]);
+    const [week, setWeek] = useState(!!onCellPress && width >= WEEK_BREAKPOINT);
     const rows = useMemo(() => gridRows(config, lessons), [config, lessons]);
     const codes = useMemo(() => subjectKey(lessons), [lessons]);
     const colours = useMemo(() => subjectColours(codes.map((c) => c.code), SWATCHES.length), [codes]);
@@ -131,9 +133,21 @@ export function TimetableGrid({ config, lessons, mode, selectedId, onCellPress, 
         </View>
     ) : null;
 
-    if (width >= WEEK_BREAKPOINT) {
+    const layout = (
+        <View style={{ flexDirection: 'row', gap: spacing.xs, marginVertical: spacing.sm }}>
+            {['Day', 'Week'].map((label, index) => {
+                const selected = week === (index === 1);
+                return <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected }}
+                    onPress={() => setWeek(index === 1)} style={[styles.dayTab, { minHeight: 42, justifyContent: 'center' }, selected && styles.dayTabOn]}>
+                    <Text style={[styles.dayTabText, selected && { color: colors.white }]}>{label}</Text>
+                </Pressable>;
+            })}
+        </View>
+    );
+    if (week) {
         return (
           <View>
+            {layout}
             <ScrollView horizontal contentContainerStyle={{ minWidth: '100%' }}>
                 <View style={styles.week}>
                     <View style={styles.weekRow}>
@@ -160,6 +174,7 @@ export function TimetableGrid({ config, lessons, mode, selectedId, onCellPress, 
 
     return (
         <View>
+            {layout}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayTabs} accessibilityRole="tablist">
                 {config.days.map((d) => (
                     <Pressable key={d} onPress={() => setPhoneDay(d)} accessibilityRole="tab" accessibilityState={{ selected: phoneDay === d }} style={[styles.dayTab, phoneDay === d && styles.dayTabOn]}>
@@ -177,7 +192,6 @@ export function TimetableGrid({ config, lessons, mode, selectedId, onCellPress, 
                     <View style={{ flex: 1, minHeight: c.rows.length > 1 ? 72 : 56 }}>{cell(phoneDay, c.rows[0], c)}</View>
                 </View>
             ))}
-            {key}
         </View>
     );
 }

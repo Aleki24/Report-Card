@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { accessChecks, parseClientAccess, type AccessChecks, type ClientAccess } from '@shared/platform/client-access';
-import { useUser } from '@clerk/clerk-expo';
+import { useAuth, useUser } from '@clerk/clerk-expo';
 import { ApiError, useApi } from './api';
 import { readStored, useCacheKey, writeCache } from './queryCache';
 import { errorMessage } from './format';
@@ -37,6 +37,7 @@ const UserContext = createContext<UserContextValue | undefined>(undefined);
 export function UserProvider({ children }: { children: React.ReactNode }) {
     const api = useApi();
     const { user } = useUser();
+    const { userId } = useAuth();
     const [me, setMe] = useState<MeResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -46,39 +47,56 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     // possibly-stale Clerk JWT claim, the same way the web's AuthProvider does.
     // Later reloads (after a module switch) refresh in place instead of
     // blanking the app behind a loading screen.
-    // The account as last seen opens the app at once; the fresh answer replaces it.
     const loaded = useRef(false);
+    const latest = useRef(0);
+    const onboarding = useRef(false);
     const ck = useCacheKey('/api/auth/me');
     const load = useCallback(() => {
-        if (!loaded.current) {
-            setLoading(true);
-            void readStored<MeResponse>(ck).then((saved) => {
-                if (saved && !loaded.current) {
-                    loaded.current = true;
-                    setMe(saved);
-                    setLoading(false);
-                }
-            });
-        }
+        const request = ++latest.current;
+        const current = () => request === latest.current;
+        if (!loaded.current) setLoading(true);
         setError(null);
+        // A cached profile is only an offline fallback. It must never decide
+        // onboarding, permissions or the next screen before a fresh login.
         api.get<MeResponse>('/api/auth/me')
             .then((res) => {
+                if (!current()) return;
+                if (!res?.profile?.role || res.profile.id !== userId) {
+                    throw new ApiError('Your account could not be confirmed. Sign in again.', 401);
+                }
                 loaded.current = true;
+                onboarding.current = res.profile.role === 'PENDING' || !res.schoolOnboardingCompleted;
                 setMe(res);
                 setDeactivated(false);
                 writeCache(ck, res);
             })
-            .catch((err: unknown) => {
+            .catch(async (err: unknown) => {
+                if (!current()) return;
                 const locked = err instanceof ApiError && err.code === 'ACCOUNT_DEACTIVATED';
                 setDeactivated(locked);
-                // Offline with a stored account: keep working from it rather than blocking the app.
-                if (locked || !loaded.current) setError(errorMessage(err, 'Failed to load your account'));
+                if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+                    loaded.current = false;
+                    writeCache(ck, null);
+                    setMe(null);
+                    setError(errorMessage(err, 'Sign in again to continue.'));
+                    return;
+                }
+                const saved = !loaded.current && err instanceof ApiError && err.status === 0
+                    ? await readStored<MeResponse>(ck).catch(() => null) : null;
+                if (!current()) return;
+                if (saved?.profile?.id && saved.profile.id === userId && saved.profile.role !== 'PENDING' && saved.profile.school_id && saved.schoolOnboardingCompleted) {
+                    loaded.current = true;
+                    setMe(saved);
+                } else if (!loaded.current || onboarding.current) {
+                    setError(errorMessage(err, 'Failed to load your account'));
+                }
             })
-            .finally(() => setLoading(false));
-    }, [api, ck]);
+            .finally(() => { if (current()) setLoading(false); });
+    }, [api, ck, userId]);
 
     useEffect(() => {
         load();
+        return () => { latest.current++; };
     }, [load]);
 
     const baseRole = me?.profile.role ?? null;

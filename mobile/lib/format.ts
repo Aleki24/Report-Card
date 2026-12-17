@@ -10,7 +10,7 @@ import type { Palette } from './theme';
 /** Same threshold as the backend's PASS_MARK (`src/lib/pass-mark.ts`). */
 export const PASS_MARK = 50;
 
-const KES = new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const KES = new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 export function formatCurrency(amount: number): string {
     return KES.format(amount);
@@ -97,12 +97,7 @@ export function parseISODate(iso: string): Date {
     return new Date(y, m - 1, d);
 }
 
-export function isOverdue(dueDate: string | null | undefined, balance: number): boolean {
-    if (!dueDate || balance <= 0) return false;
-    const due = parseISODate(dueDate.slice(0, 10));
-    due.setHours(23, 59, 59, 999);
-    return due.getTime() < Date.now();
-}
+export { isOverdue } from '@shared/fees';
 
 export function fullName(person: { first_name?: string | null; last_name?: string | null } | null | undefined): string {
     return `${person?.first_name ?? ''} ${person?.last_name ?? ''}`.trim() || '—';

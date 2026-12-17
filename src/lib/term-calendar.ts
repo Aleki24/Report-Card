@@ -29,7 +29,7 @@ export const KENYAN_TERM_CALENDAR: TermPeriod[] = [
  */
 export function getCurrentTermNumber(date?: Date): number {
   const d = date || new Date();
-  const month = d.getMonth(); // 0-indexed
+  const month = new Date(d.getTime() + 3 * 3600_000).getUTCMonth(); // Nairobi
 
   for (const period of KENYAN_TERM_CALENDAR) {
     if (month >= period.startMonth && month <= period.endMonth) {
@@ -63,22 +63,19 @@ export function getCurrentTermName(date?: Date): string {
  * that pre-selects a term.
  */
 export function findActiveTermId(
-  terms: Array<{ id: string; name: string; start_date?: string; end_date?: string; is_current?: boolean }>,
+  terms: ReadonlyArray<{ id: string; name: string; start_date?: string | null; end_date?: string | null; is_current?: boolean }>,
   date?: Date
 ): string | null {
   if (terms.length === 0) return null;
 
   const d = date || new Date();
-  const now = d.getTime();
+  const today = new Date(d.getTime() + 3 * 3600_000).toISOString().slice(0, 10);
   const newestFirst = [...terms].sort((a, b) => (b.start_date ?? '').localeCompare(a.start_date ?? ''));
 
   // 1. Match by date range
   const byDate = newestFirst.find(t => {
     if (!t.start_date || !t.end_date) return false;
-    const start = new Date(t.start_date).getTime();
-    // The whole of the last day counts.
-    const end = new Date(t.end_date).getTime() + 24 * 60 * 60 * 1000 - 1;
-    return now >= start && now <= end;
+    return today >= t.start_date.slice(0, 10) && today <= t.end_date.slice(0, 10);
   });
   if (byDate) return byDate.id;
 

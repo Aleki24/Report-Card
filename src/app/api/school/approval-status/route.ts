@@ -23,11 +23,13 @@ export async function GET() {
         return NextResponse.json({ status: null, hasSchool: false });
     }
 
-    const { data: school } = await supabase
+    const { data: school, error } = await supabase
         .from('schools')
         .select('name, approval_status, approval_requested_at, approval_note')
         .eq('id', user.school_id)
         .maybeSingle();
+
+    if (error || !school) return NextResponse.json({ error: 'Could not check school approval.' }, { status: 503 });
 
     return NextResponse.json({
         hasSchool: true,

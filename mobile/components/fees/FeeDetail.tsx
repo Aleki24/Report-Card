@@ -10,7 +10,7 @@ import { Badge, Button, ButtonRow, ChipSelect, EmptyState, ErrorBanner, ListRow,
 import type { FeePayment, FeePaymentMethod, StaffFeeRecord } from '@/lib/types';
 import { confirmAlert } from '@/lib/confirm';
 import { VOID_REASONS, voidReasonProblem } from '@shared/fee-void';
-import { PAYMENT_REFERENCE, referenceProblem } from '@shared/fees';
+import { afterPayment, feeAmount, PAYMENT_REFERENCE, referenceProblem } from '@shared/fees';
 import { paymentShareUrl, type ShareBody, type ShareCandidates } from '@shared/fee-reconcile';
 import { useCurrentUser } from '@/lib/UserContext';
 import { FollowUps } from './FollowUps';
@@ -34,18 +34,23 @@ const codeOf = (p: FeePayment) => p.mpesaReceiptNumber ?? p.pesapalConfirmationC
 export function FeeDetail({ fee, onChanged }: { fee: StaffFeeRecord; onChanged: () => void }) {
     // Editing a bill and voiding receipts are fees.manage; collectors record payments.
     const { can } = useCurrentUser();
+    const canCollect = can('fees.collect');
     const canManage = can('fees.manage');
     const download = useDownload();
     const styles = useStyles();
     const api = useApi();
     const payments = useApiQuery<FeePayment[]>(`/api/school/fees/${fee.id}/payments`);
-    const [panel, setPanel] = useState<Panel>(fee.balance > 0 ? 'pay' : 'history');
+    const [panel, setPanel] = useState<Panel>(canCollect && fee.balance > 0 ? 'pay' : 'history');
     const [message, setMessage] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
 
     // Record payment
     const [amount, setAmount] = useState(fee.balance > 0 ? String(fee.balance) : '');
     const [method, setMethod] = useState<FeePaymentMethod>('CASH');
+    const [paidOn, setPaidOn] = useState('');
+    const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+    const received = feeAmount(amount);
+    const remaining = received ? afterPayment(fee.balance, received) : null;
     const [payer, setPayer] = useState('');
     const [phone, setPhone] = useState('');
     // The M-Pesa code, bank slip or cheque number.
@@ -71,8 +76,9 @@ export function FeeDetail({ fee, onChanged }: { fee: StaffFeeRecord; onChanged: 
     };
 
     const recordPayment = () => {
-        const value = parseFloat(amount);
-        if (!amount || Number.isNaN(value) || value <= 0) {
+        if (busy || !canCollect) return;
+        const value = received;
+        if (!value) {
             setMessage({ tone: 'danger', text: 'Enter a valid amount greater than 0.' });
             return;
         }
@@ -86,6 +92,7 @@ export function FeeDetail({ fee, onChanged }: { fee: StaffFeeRecord; onChanged: 
             async () => {
                 await api.post(`/api/school/fees/${fee.id}/payments`, {
                     amount: value,
+                    paid_at: paidOn && paidOn !== today ? paidOn : undefined,
                     method,
                     payer_name: payer.trim() || null,
                     phone_number: phone.trim() || null,
@@ -93,6 +100,9 @@ export function FeeDetail({ fee, onChanged }: { fee: StaffFeeRecord; onChanged: 
                     notes: notes.trim() || null,
                 });
                 setAmount('');
+                setPaidOn('');
+                setPhone('');
+                setPayer('');
                 setReference('');
                 setNotes('');
                 setPanel('history');
@@ -144,7 +154,9 @@ export function FeeDetail({ fee, onChanged }: { fee: StaffFeeRecord; onChanged: 
         void act(
             'edit',
             async () => {
-                await api.patch(`/api/school/fees/${fee.id}`, { total_fee: parseFloat(total), due_date: dueDate.trim() || null, notes: billNotes.trim() || null });
+                const billed = feeAmount(total);
+                if (billed === null) throw new Error('Enter a valid fee in KSh.');
+                await api.patch(`/api/school/fees/${fee.id}`, { total_fee: billed, due_date: dueDate.trim() || null, notes: billNotes.trim() || null });
                 onChanged();
                 setPanel('history');
             },
@@ -165,7 +177,7 @@ export function FeeDetail({ fee, onChanged }: { fee: StaffFeeRecord; onChanged: 
             {message ? <Notice tone={message.tone} message={message.text} onDismiss={() => setMessage(null)} /> : null}
             <ChipSelect
                 options={[
-                    { value: 'pay', label: 'Record payment' },
+                    ...(canCollect ? [{ value: 'pay' as const, label: 'Record payment' }] : []),
                     { value: 'history', label: 'History' },
                     ...(fee.studentId && can('fees.view') ? [{ value: 'follow' as const, label: 'Follow-ups' }] : []),
                     ...(canManage ? [{ value: 'edit' as const, label: 'Edit bill' }] : []),
@@ -174,10 +186,11 @@ export function FeeDetail({ fee, onChanged }: { fee: StaffFeeRecord; onChanged: 
                 onChange={setPanel}
             />
 
-            {panel === 'pay' ? (
+            {canCollect && panel === 'pay' ? (
                 <>
-                    <TextField label="Amount (KES)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
-                    <ChipSelect label="Method" options={METHODS} value={method} onChange={setMethod} />
+                    <TextField label="Amount received (KSh)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+                    {remaining !== null && <Notice tone="info" message={remaining === 0 ? 'Paid in full after this payment' : remaining > 0 ? 'Balance after payment · ' + formatCurrency(remaining) : 'Credit after payment · ' + formatCurrency(-remaining)} />}
+                    <ChipSelect label="Method" options={METHODS} value={method} onChange={v => { setMethod(v); setReference(''); }} />
                     {PAYMENT_REFERENCE[method] ? (
                         <TextField
                             label={PAYMENT_REFERENCE[method].label}
@@ -187,6 +200,7 @@ export function FeeDetail({ fee, onChanged }: { fee: StaffFeeRecord; onChanged: 
                             placeholder={PAYMENT_REFERENCE[method].placeholder}
                         />
                     ) : null}
+                    <DateField label="Date paid (leave blank for today)" optional value={paidOn} max={today} onChange={setPaidOn} />
                     <TextField label="Paid by (optional)" value={payer} onChangeText={setPayer} autoCapitalize="words" />
                     <TextField label="Phone (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
                     <TextField label="Notes (optional)" value={notes} onChangeText={setNotes} />

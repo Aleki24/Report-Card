@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { internalError } from '@/lib/api-errors';
 import { getAccess } from '@/lib/platform/access';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
-import { computeFeeStatus } from '@/lib/fees';
+import { computeFeeStatus, feeAmount, afterPayment } from '@/lib/fees';
 import { embedOne, fetchAllRows } from '@/lib/postgrest';
 
 export async function GET(request: NextRequest) {
@@ -50,26 +50,31 @@ export async function GET(request: NextRequest) {
 
         if (error) throw error;
 
-        const mapped = data.map((f: any) => ({
-            id: f.id,
-            totalFee: Number(f.total_fee),
-            paidAmount: Number(f.paid_amount),
-            balance: Number(f.total_fee) - Number(f.paid_amount),
-            dueDate: f.due_date,
-            status: f.status,
-            notes: f.notes,
-            termId: f.terms?.id ?? null,
-            termName: f.terms?.name,
-            studentName: f.students?.users ? `${f.students.users.first_name} ${f.students.users.last_name}` : null,
-            admissionNumber: f.students?.admission_number,
-            // Match records to students by id, never by admission number:
-            // admission numbers are optional, so many students have none.
-            studentId: f.students?.id ?? null,
-            gradeStreamId: f.students?.current_grade_stream_id ?? null,
-            className: embedOne(f.students?.grade_streams)?.full_name ?? null,
-            createdAt: f.created_at,
-            updatedAt: f.updated_at,
-        }));
+        const mapped = data.map(f => {
+            const term = embedOne(f.terms);
+            const student = embedOne(f.students);
+            const name = embedOne(student?.users);
+            return {
+                id: f.id,
+                totalFee: Number(f.total_fee),
+                paidAmount: Number(f.paid_amount),
+                balance: afterPayment(Number(f.total_fee), Number(f.paid_amount)),
+                dueDate: f.due_date,
+                status: f.status,
+                notes: f.notes,
+                termId: term?.id ?? null,
+                termName: term?.name,
+                studentName: name ? `${name.first_name} ${name.last_name}` : null,
+                admissionNumber: student?.admission_number,
+                // Match records to students by id, never by admission number:
+                // admission numbers are optional, so many students have none.
+                studentId: student?.id ?? null,
+                gradeStreamId: student?.current_grade_stream_id ?? null,
+                className: embedOne(student?.grade_streams)?.full_name ?? null,
+                createdAt: f.created_at,
+                updatedAt: f.updated_at,
+            };
+        });
 
         return NextResponse.json({ data: mapped });
     } catch (err: unknown) {
@@ -98,13 +103,10 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'student_id, term_id, and total_fee are required' }, { status: 400 });
         }
 
-        const total = Number(total_fee);
+        const total = feeAmount(total_fee);
 
-        if (isNaN(total)) {
-            return NextResponse.json({ error: 'total_fee must be a number' }, { status: 400 });
-        }
-        if (total < 0) {
-            return NextResponse.json({ error: 'total_fee cannot be negative' }, { status: 400 });
+        if (total === null) {
+            return NextResponse.json({ error: 'Enter a non-negative fee with up to two decimal places.' }, { status: 400 });
         }
 
         // Verify the student and term actually belong to this school — prevents
@@ -124,12 +126,16 @@ export async function POST(request: NextRequest) {
         // POST /api/school/fees/[id]/payments), so this only ever touches
         // total_fee/due_date/notes — never overwrite an existing row's
         // ledger-derived paid_amount by blindly upserting it.
-        const { data: existing } = await supabase
+        const { data: existing, error: lookupError } = await supabase
             .from('student_fees')
             .select('id, paid_amount')
             .eq('student_id', student_id)
             .eq('term_id', term_id)
             .maybeSingle();
+
+        if (lookupError) throw lookupError;
+        const duplicate = () => NextResponse.json({ error: 'Already billed for this term. Open the existing bill to edit it or record a payment.' }, { status: 409 });
+        if (existing && body.create_only) return duplicate();
 
         let data;
         if (existing) {
@@ -162,6 +168,7 @@ export async function POST(request: NextRequest) {
                 })
                 .select()
                 .single();
+            if (error?.code === '23505') return duplicate();
             if (error) throw error;
             data = inserted;
         }

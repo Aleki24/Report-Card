@@ -67,7 +67,7 @@ export default function LoginPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!isLoaded || !signIn) return;
+    if (!isLoaded || !signIn || loading || googleLoading) return;
 
     setLoading(true);
     setWrongStrategy(false);
@@ -87,7 +87,7 @@ export default function LoginPage() {
 
       const outcome = await verification.continueSignIn(result, { identifier: loginIdentifier, password });
       if (outcome === 'complete') {
-        router.push(postLoginDestination());
+        router.replace(postLoginDestination());
       } else if (outcome === 'unsupported') {
         toast.error('This account needs a verification method this page doesn’t support yet. Please contact your school administrator.');
       }
@@ -119,7 +119,7 @@ export default function LoginPage() {
               ? 'That username or email isn’t recognized. If you just activated your account, try your email address instead.'
               : apiError?.code === 'form_password_incorrect'
                 ? 'Incorrect password.'
-                : apiError?.longMessage || 'Invalid credentials.';
+                : apiError?.longMessage || 'Could not sign in. Check your connection and try again.';
         toast.error(msg);
       }
     } finally {
@@ -128,7 +128,7 @@ export default function LoginPage() {
   }
 
   async function signInWithGoogle() {
-    if (!isLoaded || !signIn) return;
+    if (!isLoaded || !signIn || loading || googleLoading) return;
     setGoogleLoading(true);
     try {
       await signIn.authenticateWithRedirect({
@@ -138,6 +138,7 @@ export default function LoginPage() {
       });
     } catch {
       setGoogleLoading(false);
+      toast.error('Could not start Google sign-in. Please try again.');
     }
   }
 
@@ -160,7 +161,7 @@ export default function LoginPage() {
           cooldown={verification.cooldown}
           onVerify={verification.verifyCode}
           onResend={verification.resendCode}
-          onVerified={() => router.push(postLoginDestination())}
+          onVerified={() => router.replace(postLoginDestination())}
           onBack={verification.reset}
         />
       ) : (
@@ -223,13 +224,13 @@ export default function LoginPage() {
               />
             </div>
 
-            <button type="submit" disabled={!isLoaded || loading} className={AUTH_PRIMARY_BUTTON}>
+            <button type="submit" disabled={!isLoaded || loading || googleLoading} className={AUTH_PRIMARY_BUTTON}>
               {loading ? <Loader2 className="size-5 animate-spin" aria-label="Signing in" /> : <><LogIn className="size-4" aria-hidden />Sign In</>}
             </button>
 
             <AuthDivider />
 
-            <button type="button" onClick={signInWithGoogle} disabled={!isLoaded || googleLoading} className={AUTH_SECONDARY_BUTTON}>
+            <button type="button" onClick={signInWithGoogle} disabled={!isLoaded || loading || googleLoading} className={AUTH_SECONDARY_BUTTON}>
               {googleLoading ? <Loader2 className="size-5 animate-spin" aria-label="Redirecting to Google" /> : <GoogleIcon />}
               Sign in with Google
             </button>

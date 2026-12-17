@@ -140,7 +140,7 @@ function RoleGate() {
 }
 
 function AuthGate() {
-    const { isLoaded, isSignedIn } = useAuth();
+    const { isLoaded, isSignedIn, sessionId, userId } = useAuth();
 
     useEffect(() => {
         if (isLoaded) SplashScreen.hideAsync().catch(() => {});
@@ -156,7 +156,7 @@ function AuthGate() {
     if (!isSignedIn) return <RootStack signedIn={false} />;
 
     return (
-        <UserProvider>
+        <UserProvider key={sessionId ?? userId}>
             <FileViewerProvider>
                 <RoleGate />
             </FileViewerProvider>

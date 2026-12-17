@@ -149,6 +149,7 @@ function phoneItems(cells: readonly DayCell[], day: number): PhoneItem[] {
  */
 export function TimetableGrid({ config, lessons, mode, selectedId, onCellClick, hintAt }: Props) {
     const now = useSchoolNow();
+    const [week, setWeek] = useState(false);
     const [phoneDay, setPhoneDay] = useState<number | null>(null);
     const rows = React.useMemo(() => gridRows(config, lessons), [config, lessons]);
     const codes = React.useMemo(() => subjectKey(lessons), [lessons]);
@@ -156,7 +157,7 @@ export function TimetableGrid({ config, lessons, mode, selectedId, onCellClick, 
     const interactive = !!onCellClick;
     const today = now && config.days.includes(now.day) ? now.day : null;
     // Phones open on today, or the next school day after it.
-    const shownDay = phoneDay ?? (now ? config.days.find(d => d >= now.day) ?? config.days[0] : config.days[0]);
+    const shownDay = phoneDay !== null && config.days.includes(phoneDay) ? phoneDay : (now ? config.days.find(d => d >= now.day) ?? config.days[0] : config.days[0]);
 
     const swatchOf = (here: readonly TimetableLesson[]): Swatch => {
         const subjects = new Set(here.map(codeOf));
@@ -212,8 +213,12 @@ export function TimetableGrid({ config, lessons, mode, selectedId, onCellClick, 
         <div className="flex flex-col gap-3">
             {!interactive && today && now && <NowNext cells={cellsOf(today)} minutes={now.minutes} mode={mode} swatchOf={swatchOf} />}
 
-            {/* Phones: one day at a time */}
-            <div className="md:hidden">
+            <div role="group" aria-label="Schedule layout" className="inline-flex w-fit gap-1 rounded-xl border border-border bg-card p-1">
+                {['Day', 'Week'].map((label, index) =>
+                    <button key={label} type="button" aria-pressed={week === (index === 1)} onClick={() => setWeek(index === 1)}
+                        className="min-h-10 rounded-lg px-5 text-sm font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground">{label}</button>)}
+            </div>
+            {!week && <div>
                 <div role="tablist" aria-label="Day" className="mb-3 grid gap-1 rounded-2xl bg-muted p-1" style={{ gridTemplateColumns: `repeat(${config.days.length}, minmax(0, 1fr))` }}>
                     {config.days.map(d => (
                         <button key={d} type="button" role="tab" aria-selected={shownDay === d} onClick={() => setPhoneDay(d)}
@@ -241,10 +246,9 @@ export function TimetableGrid({ config, lessons, mode, selectedId, onCellClick, 
                         </li>
                     ))}
                 </ol>
-            </div>
+            </div>}
 
-            {/* Tablets and up: the whole week, days down the side and periods across, as schools pin it up */}
-            <div className="hidden overflow-x-auto rounded-2xl border border-border/60 bg-card shadow-sm md:block">
+            {week && <div className="overflow-x-auto rounded-2xl border border-border/60 bg-card shadow-sm">
                 <div className="grid min-w-[48rem] gap-x-1 p-2" style={{ gridTemplateColumns: `4rem ${rows.map(r => (r.isBreak && !r.activity ? '1.5rem' : 'minmax(5.5rem, 1fr)')).join(' ')}` }}>
                     <div />
                     {rows.map(r => r.isBreak && !r.activity ? <div key={r.key} aria-hidden /> : (
@@ -276,10 +280,10 @@ export function TimetableGrid({ config, lessons, mode, selectedId, onCellClick, 
                         </React.Fragment>
                     ))}
                 </div>
-            </div>
+            </div>}
 
             {/* What each subject code stands for, in its colour */}
-            {codes.length > 0 && (
+            {week && codes.length > 0 && (
                 <dl aria-label="Subject codes" className="flex flex-wrap gap-1.5">
                     {codes.map(c => (
                         <div key={c.code} className="flex items-center gap-1.5 rounded-full border border-border/60 bg-card px-2.5 py-1 text-xs">

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { FormField } from '@/components/ui/FormField';
 import { LoadError } from '@/components/ui/LoadError';
 import { LookupSelect, SearchableSelect } from '@/components/ops/SearchableSelect';
@@ -14,7 +15,7 @@ import { buttonVariants } from '@/components/ui/Button';
 import { timetablePdfUrl } from '@/lib/timetable/pdf-url';
 
 /** The published timetable: your own, or any class, teacher or room (for staff). */
-export function TimetableViewer({ canBrowse }: { canBrowse: boolean }) {
+export function TimetableViewer({ canBrowse, canManage = false }: { canBrowse: boolean; canManage?: boolean }) {
     const [view, setView] = useState<View>('mine');
     const [targetId, setTargetId] = useState('');
     // Results are kept with the timetable they answer, so switching shows a
@@ -44,11 +45,11 @@ export function TimetableViewer({ canBrowse }: { canBrowse: boolean }) {
         <div className="flex flex-col gap-4">
             <section className="flex flex-col gap-4 rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
                 {canBrowse && (
-                    <div role="tablist" aria-label="Whose timetable" className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:inline-grid sm:w-fit sm:grid-cols-4">
+                    <div role="group" aria-label="Whose timetable" className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 md:inline-grid md:w-fit md:grid-cols-4">
                         {TIMETABLE_VIEWS.map(v => (
-                            <button key={v.id} type="button" role="tab" aria-selected={view === v.id}
+                            <button key={v.id} type="button" aria-pressed={view === v.id}
                                 onClick={() => { setView(v.id); setTargetId(''); }}
-                                className={cn('min-h-9 rounded-lg px-4 text-sm font-medium transition-colors', view === v.id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+                                className={cn('min-h-11 rounded-lg px-3 text-sm font-medium transition-colors', view === v.id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
                                 {v.label}
                             </button>
                         ))}
@@ -62,15 +63,8 @@ export function TimetableViewer({ canBrowse }: { canBrowse: boolean }) {
                             {view === 'room' && <FormField label="Room" htmlFor="tt-target"><SearchableSelect id="tt-target" options={rooms.rows.map(r => ({ id: r.id, label: r.name }))} loading={rooms.loading} value={targetId} onChange={setTargetId} /></FormField>}
                         </div>
                     )}
-                    {summary && (
-                        <dl className="flex flex-wrap gap-2 text-sm">
-                            {summary.map(([label, value]) => (
-                                <div key={label} className="rounded-xl bg-muted/60 px-3 py-1.5"><dt className="text-[11px] text-muted-foreground">{label}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>
-                            ))}
-                        </dl>
-                    )}
                     <div className="flex flex-wrap gap-2 lg:ml-auto">
-                        {data && data.lessons.length > 0 && <a href={timetablePdfUrl({ view, id: targetId || undefined })} download className={buttonVariants({ variant: 'outline' })}><Download />This timetable</a>}
+                        {data && data.lessons.length > 0 && <a href={timetablePdfUrl({ view, id: targetId || undefined })} download className={buttonVariants({ variant: 'outline' })}><Download />Download PDF</a>}
                         {canBrowse && data?.published && <a href={timetablePdfUrl({ view: 'master' })} download className={buttonVariants()}><Download />Whole-school PDF</a>}
                     </div>
                 </div>
@@ -82,11 +76,29 @@ export function TimetableViewer({ canBrowse }: { canBrowse: boolean }) {
                     ? <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Choose a {view} to see its week.</p>
                     : <div className="skeleton-bone h-72 rounded-2xl" />
             ) : !data.published ? (
-                <p className="rounded-2xl border border-border/60 bg-card p-8 text-center text-sm text-muted-foreground">No timetable has been published yet.</p>
+                <div className="rounded-2xl border border-border bg-card p-6 text-center">
+                    <h2 className="font-bold">No published timetable yet</h2>
+                    {canManage ? <>
+                        <p className="my-3 text-sm text-muted-foreground">Check the school day and teaching assignments, then review a draft before publishing.</p>
+                        <Link className="btn-primary" href="/dashboard/timetable?tab=build">Open setup & drafts</Link>
+                    </> : <p className="mt-2 text-sm text-muted-foreground">Lessons will appear when the school publishes its timetable.</p>}
+                </div>
             ) : data.lessons.length === 0 ? (
-                <p className="rounded-2xl border border-border/60 bg-card p-8 text-center text-sm text-muted-foreground">No lessons on this timetable.</p>
+                <p className="rounded-2xl border border-border/60 bg-card p-8 text-center text-sm text-muted-foreground">{view === 'mine' && canBrowse ? 'No lessons assigned to you. Choose a class, teacher or room above.' : 'No lessons on this timetable.'}</p>
             ) : (
-                <TimetableGrid config={data.config} lessons={data.lessons} mode={data.mode} />
+                <>
+                    <TimetableGrid key={query} config={data.config} lessons={data.lessons} mode={data.mode} />
+                    <details className="rounded-xl border border-border bg-card p-4">
+                        <summary className="cursor-pointer text-sm font-semibold">Week summary</summary>
+                    {summary && (
+                        <dl className="flex flex-wrap gap-2 text-sm">
+                            {summary.map(([label, value]) => (
+                                <div key={label} className="rounded-xl bg-muted/60 px-3 py-1.5"><dt className="text-[11px] text-muted-foreground">{label}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>
+                            ))}
+                        </dl>
+                    )}
+                    </details>
+                </>
             )}
         </div>
     );
