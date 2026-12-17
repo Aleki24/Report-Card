@@ -18,7 +18,7 @@ export default function HeroSection() {
         <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,#06234d_calc(100%_-_320px),transparent_calc(100%_-_135px))] md:bg-[linear-gradient(90deg,#041b41_0%,#062656ef_29%,#062656af_50%,transparent_76%)]" />
         <div className="mx-auto max-w-7xl px-6 pt-60 pb-12 md:py-24 lg:px-12 lg:py-32">
           <p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#06234d]/60 px-4 py-2 text-sm font-semibold"><MapPin size={16} className="text-emerald-300" />Built for Kenyan schools</p>
-          <h1 className="mt-5 text-[clamp(2.4rem,6vw,5.2rem)] leading-[1.04] font-bold tracking-[-0.055em] text-white">Run your school<br /><span className="text-sky-300">with ease.</span></h1>
+          <h1 className="mt-5 text-[clamp(2rem,7.8vw,4.75rem)] leading-[1.1] font-bold tracking-[-0.04em] md:text-[clamp(2.5rem,5.6vw,4.75rem)] text-white">Run your school<br /><span className="text-sky-300">with ease.</span></h1>
           <p className="mt-5 max-w-md text-lg leading-relaxed text-blue-50 md:max-w-[48%] lg:max-w-lg">Bring marks, report cards, fees and parent updates together. Manage your school from a laptop or phone.</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link className="inline-flex items-center gap-3 rounded-xl bg-emerald-300 px-6 py-4 font-bold text-emerald-950 hover:bg-emerald-200" href="/signup">Register your school <ArrowRight size={19} /></Link>

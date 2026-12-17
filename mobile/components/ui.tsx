@@ -30,7 +30,7 @@ import {
     ArrowLeft, Banknote, BarChart3, Briefcase, CalendarCheck, ChevronLeft, ChevronRight, CircleCheck, CircleDashed, CircleX, Clock, FileText,
     GraduationCap, Inbox, Lock, Package, PhoneOff, RotateCcw, Search, Stethoscope, TrendingUp, UserX, UsersRound, Wallet, X, type LucideIcon,
 } from 'lucide-react-native';
-import { radius, rowCard, spacing, fonts, makeStyles, useTheme, shadowFor, type Hue, type Palette } from '@/lib/theme';
+import { pageTitle, radius, rowCard, spacing, fonts, makeStyles, useTheme, shadowFor, type Hue, type Palette } from '@/lib/theme';
 import { formatDate, parseISODate, shiftISODate, toISODate } from '@/lib/format';
 import { ScreenRefreshProvider, useScreenRefreshRegistry } from '@/lib/screenRefresh';
 
@@ -726,12 +726,12 @@ const useStyles = makeStyles((colors) => ({
     footer: { padding: spacing.md, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.card },
     header: { marginBottom: spacing.lg },
     headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-    headerIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+    headerIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
     // The icon's width plus the gap: the description lines up under the title.
-    headerDescIndent: { marginLeft: 48 + spacing.md },
-    headerEyebrow: { fontSize: 11, fontFamily: fonts.bold, letterSpacing: 1.2, marginBottom: 1 },
-    headerTitle: { fontSize: 27, lineHeight: 34, fontFamily: fonts.display, color: colors.foreground, letterSpacing: -0.5 },
-    headerDesc: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.muted, marginTop: 2 },
+    headerDescIndent: { marginLeft: 44 + spacing.md },
+    headerEyebrow: { fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 1, marginBottom: 3 },
+    headerTitle: { ...pageTitle, color: colors.foreground },
+    headerDesc: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.muted, marginTop: 2 },
     backLink: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: spacing.md, alignSelf: 'flex-start' },
     link: { color: colors.primary, fontFamily: fonts.bold, fontSize: 14 },
     sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.lg, marginBottom: spacing.sm },

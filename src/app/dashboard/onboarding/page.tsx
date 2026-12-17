@@ -249,7 +249,7 @@ export default function OnboardingWizard() {
           <div className={`mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl ${awaitingApproval ? 'bg-amber-500/10' : 'bg-red-500/10'}`}>
             {awaitingApproval ? <Hourglass className="size-7 text-amber-600 dark:text-amber-400" aria-hidden /> : <Ban className="size-7 text-red-600 dark:text-red-400" aria-hidden />}
           </div>
-          <h1 className="font-display text-2xl font-bold text-foreground">
+          <h1 className="page-title text-foreground">
             {awaitingApproval ? 'Waiting for approval' : 'Request not approved'}
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
@@ -310,7 +310,7 @@ export default function OnboardingWizard() {
     return (
       <div className="min-h-screen bg-muted/30 flex flex-col items-center py-12 px-4 sm:px-6">
         <div className="w-full max-w-4xl text-center mb-10">
-          <h1 className="text-4xl font-extrabold font-display text-foreground mb-4">Welcome to <Wordmark />!</h1>
+          <h1 className="page-title text-foreground mb-4">Welcome to <Wordmark />!</h1>
           <p className="text-muted-foreground text-xl">How would you like to use the platform?</p>
         </div>
 
@@ -324,7 +324,7 @@ export default function OnboardingWizard() {
             <div className="w-14 h-14 bg-primary/10 text-primary rounded-2xl flex items-center justify-center mb-6 relative z-10">
               <School className="w-7 h-7" />
             </div>
-            <h3 className="text-2xl font-bold mb-3 relative z-10">Register a School</h3>
+            <h3 className="text-xl font-bold tracking-tight mb-3 relative z-10">Register a School</h3>
             <p className="text-muted-foreground mb-8 flex-1 relative z-10">I am a principal or administrator looking to set up a new school on <Wordmark />.</p>
             <div className="text-primary font-semibold flex items-center gap-2 mt-auto">
               Get Started <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
@@ -340,7 +340,7 @@ export default function OnboardingWizard() {
             <div className="w-14 h-14 bg-emerald-500/10 text-emerald-500 rounded-2xl flex items-center justify-center mb-6 relative z-10">
               <BookOpen className="w-7 h-7" />
             </div>
-            <h3 className="text-2xl font-bold mb-3 relative z-10">Join as Teacher</h3>
+            <h3 className="text-xl font-bold tracking-tight mb-3 relative z-10">Join as Teacher</h3>
             <p className="text-muted-foreground mb-8 flex-1 relative z-10">I am a teacher and have an invite code from my school administrator.</p>
             <div className="text-emerald-500 font-semibold flex items-center gap-2 mt-auto">
               Join School <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
@@ -356,7 +356,7 @@ export default function OnboardingWizard() {
             <div className="w-14 h-14 bg-blue-500/10 text-blue-500 rounded-2xl flex items-center justify-center mb-6 relative z-10">
               <GraduationCap className="w-7 h-7" />
             </div>
-            <h3 className="text-2xl font-bold mb-3 relative z-10">Join as Student</h3>
+            <h3 className="text-xl font-bold tracking-tight mb-3 relative z-10">Join as Student</h3>
             <p className="text-muted-foreground mb-8 flex-1 relative z-10">I am a student and have an invite code from my school administrator.</p>
             <div className="text-blue-500 font-semibold flex items-center gap-2 mt-auto">
               Join School <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
@@ -374,7 +374,7 @@ export default function OnboardingWizard() {
       <div className="w-full max-w-3xl">
         {/* Header */}
         <div className="mb-8 text-center">
-          <h1 className="text-3xl font-bold font-display text-foreground mb-2">
+          <h1 className="page-title text-foreground mb-2">
             {selectedRole === 'ADMIN' ? 'Set up your School' : `Join as a ${selectedRole === 'TEACHER' ? 'Teacher' : 'Student'}`}
           </h1>
           <GuideLinks

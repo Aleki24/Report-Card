@@ -2,9 +2,7 @@
 
 import React from 'react';
 import { AlertTriangle, CheckCircle2, Hourglass, Mail, MapPin, Phone, RotateCcw, User, XCircle } from 'lucide-react';
-import Link from 'next/link';
-import PageHeader from '@/components/dashboard/PageHeader';
-import { PLATFORM_BILLING_PATH } from '@/lib/school-billing';
+import { OwnerNav } from '@/components/platform/OwnerNav';
 import EmptyState from '@/components/dashboard/EmptyState';
 import { ContentSkeleton } from '@/components/dashboard/LoadingSkeleton';
 import { usePendingSchools } from '@/hooks/usePendingSchools';
@@ -22,7 +20,7 @@ function Detail({ icon: Icon, children }: { icon: React.ComponentType<{ classNam
   return (
     <li className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
       <Icon className="size-3.5 shrink-0" aria-hidden />
-      <span className="truncate">{children}</span>
+      <span className="break-words">{children}</span>
     </li>
   );
 }
@@ -34,7 +32,7 @@ function SchoolCard({ school }: { school: PendingSchool }) {
       <div className="flex items-start gap-3">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400" aria-hidden><Hourglass className="size-5" /></span>
         <div className="min-w-0">
-          <h2 className="truncate text-base font-bold">{school.name}</h2>
+          <h2 className="break-words text-base font-bold">{school.name}</h2>
           <p className="text-xs text-muted-foreground">Requested {when(school.requestedAt)}</p>
         </div>
       </div>
@@ -59,17 +57,14 @@ export default function PendingSchoolsPage() {
 
   return (
     <div className="mx-auto w-full max-w-7xl pb-10">
-      <PageHeader
-        title="Schools awaiting approval"
-        eyebrow="Platform"
-        icon={Hourglass}
-        hue="amber"
-        description="New schools stay locked until you approve them. You're also told by email, SMS and WhatsApp when one asks."
-        action={<div className="flex flex-wrap gap-2">
-          <Link href={PLATFORM_BILLING_PATH} className="btn-secondary">Owner dashboard</Link>
-          {state.status === 'ready' && <button type="button" className="btn-secondary" onClick={() => void reload()}><RotateCcw className="size-4" aria-hidden />Refresh</button>}
-        </div>}
-      />
+      <OwnerNav active="Approvals" />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold">School requests</h2>
+          <p className="text-sm text-muted-foreground">Review each request before granting access. You’ll confirm your decision on the next screen.</p>
+        </div>
+        {state.status === 'ready' && <button type="button" className="btn-secondary" onClick={() => void reload()}><RotateCcw className="size-4" aria-hidden />Refresh</button>}
+      </div>
 
       {state.status === 'loading' && <ContentSkeleton message="Loading requests..." />}
       {state.status === 'forbidden' && (
@@ -85,7 +80,7 @@ export default function PendingSchoolsPage() {
       )}
       {state.status === 'ready' && (state.schools.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card">
-          <EmptyState hue="emerald" icon={<CheckCircle2 className="size-6" />} title="Nothing waiting" description="Every school request has been decided. New ones appear here the moment they're made." />
+          <EmptyState hue="emerald" icon={<CheckCircle2 className="size-6" />} title="All caught up" description="No schools are waiting for approval." />
         </div>
       ) : (
         <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

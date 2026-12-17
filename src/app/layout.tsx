@@ -4,23 +4,18 @@ import { ClerkProvider } from '@clerk/nextjs';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { Toaster } from 'sonner';
 import { ConfirmProvider } from '@/components/ui/ConfirmProvider';
-import { Merriweather, Source_Serif_4, JetBrains_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import { cn } from "@/lib/utils";
 
-const fontSans = Merriweather({
+const fontSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-sans",
-  weight: ["300", "400", "700", "900"],
-});
-
-const fontSerif = Source_Serif_4({
-  subsets: ["latin"],
-  variable: "--font-serif",
+  variable: "--skulbase-sans",
+  display: "swap",
 });
 
 const fontMono = JetBrains_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--skulbase-mono",
 });
 
 export const metadata: Metadata = {
@@ -39,7 +34,7 @@ export default function RootLayout({
     // Clerk's hosted Account Portal — which is what makes a returning user land
     // on a stray/"clerk" account instead of the real one they signed in with.
     <ClerkProvider afterSignOutUrl="/login" signInUrl="/login" signUpUrl="/signup">
-      <html lang="en" data-theme="light" className={cn("font-sans", fontSans.variable, fontSerif.variable, fontMono.variable)}>
+      <html lang="en" data-theme="light" className={cn("font-sans", fontSans.variable, fontMono.variable)}>
         <body className={`overflow-x-hidden antialiased bg-background text-foreground`}>
           <div id="clerk-captcha" />
           <ThemeProvider><ConfirmProvider>{children}</ConfirmProvider></ThemeProvider>

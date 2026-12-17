@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { jsonBody, requestJson } from '@/lib/api-error-message';
 import { directoryUrl, loginLabel, OWNER_PAGE_SIZE, type Directory } from '@/lib/owner-directory';
@@ -21,16 +22,21 @@ export function OwnerVerification({onVerified}: {onVerified: () => void}) {
         } catch (err) { setError(err instanceof Error ? err.message : 'Verification failed.'); }
         finally { setBusy(false); }
     }
-    return <section className="mx-auto max-w-md space-y-4 rounded-2xl border border-border bg-card p-6 shadow-sm">
-        <h2 className="text-xl font-bold">Verify your owner email</h2>
-        <p className="text-sm text-muted-foreground">{sent ? 'Enter the 8-digit code sent to ' : 'Confirm your inbox to manage school subscriptions and view user records. We’ll send a code to '}{BILLING_OWNER_EMAIL}.</p>
+    return <section className="mx-auto mt-6 max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 text-center shadow-sm sm:mt-16 sm:p-8">
+        <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary"><ShieldCheck className="size-7" aria-hidden /></span>
+        <div className="space-y-2">
+            <h1 className="text-2xl font-bold">Verify your owner email</h1>
+            <p className="text-sm leading-6 text-muted-foreground">{sent ? 'Enter the 8-digit code we sent to' : 'We’ll send a sign-in code to'}
+                <strong className="block break-all font-semibold text-foreground">{BILLING_OWNER_EMAIL}</strong>
+            </p>
+        </div>
         {sent && <form className="space-y-3" onSubmit={e=>{e.preventDefault(); if (!busy && code.length===8) void submit(true);}}>
-            <input className="input-field w-full" aria-label="Email code" placeholder="8-digit code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,'').slice(0,8))} />
+            <input className="input-field w-full text-center tracking-widest" aria-label="Email code" autoFocus placeholder="8-digit code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,'').slice(0,8))} />
             <p className="text-xs text-muted-foreground">Expires in 10 minutes. Enter it only here.</p>
-            <Button type="submit" disabled={busy || code.length!==8}>Open dashboard</Button>
+            <Button className="h-11 w-full" type="submit" disabled={busy || code.length!==8}>Open dashboard</Button>
         </form>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <Button variant={sent?'outline':'default'} disabled={busy} onClick={()=>void submit(false)}>{sent?'Send a new code':'Send email code'}</Button>
+        <Button className="h-11 w-full" variant={sent?'outline':'default'} disabled={busy} onClick={()=>void submit(false)}>{sent?'Send a new code':'Send email code'}</Button>
     </section>;
 }
 
@@ -55,7 +61,7 @@ export function DirectoryPanel({school,close}: {school:PlatformSchoolBilling; cl
     return <section className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
         <button type="button" className="text-sm font-semibold text-primary" onClick={close}>← Back to schools</button>
         <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xl font-bold">{school.schoolName}</h2>
+            <h2 className="break-words text-xl font-bold">{school.schoolName}</h2>
             <input type="search" aria-label="Search users" placeholder="Search by name or email" maxLength={100} value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} className="input-field w-full sm:max-w-xs"/>
         </div>
         {current?.error ? <div role="alert">{current.error} <Button onClick={()=>setAttempt(n=>n+1)}>Retry</Button></div> : !data ? <p role="status">Loading users…</p> : <>

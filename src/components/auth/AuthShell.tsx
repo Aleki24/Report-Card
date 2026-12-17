@@ -55,7 +55,7 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
             priority
             className="mx-auto mb-5 rounded-2xl object-cover shadow-[0_8px_32px_rgba(99,102,241,0.3)]"
           />
-          <h1 className="mb-2 text-[26px] font-extrabold tracking-tighter text-slate-900 sm:text-[28px] dark:text-slate-100">
+          <h1 className="mb-2 page-title text-slate-900 dark:text-slate-100">
             {title}
           </h1>
           {subtitle && (

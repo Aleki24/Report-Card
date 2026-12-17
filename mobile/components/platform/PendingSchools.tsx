@@ -10,7 +10,7 @@ import { fonts, radius, spacing, makeStyles, useTheme } from '@/lib/theme';
 
 /** The platform owner's queue; everyone else gets a 403 and this stays empty. */
 export function usePendingSchools(enabled: boolean) {
-    return useApiQuery<PendingSchool[]>(enabled ? PENDING_SCHOOLS_URL : null);
+    return useApiQuery<PendingSchool[]>(enabled ? PENDING_SCHOOLS_URL : null, { private: true });
 }
 
 /**

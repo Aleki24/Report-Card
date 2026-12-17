@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
+import { ShieldCheck } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 import { useApi } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { errorMessage } from '@/lib/format';
-import { fonts, makeStyles, spacing } from '@/lib/theme';
+import { fonts, makeStyles, spacing, useTheme } from '@/lib/theme';
 import { Button, ButtonRow, Card, ErrorBanner, LoadingView, TextField } from '@/components/ui';
 import { directoryUrl, loginLabel, OWNER_PAGE_SIZE, type Directory } from '@shared/owner-directory';
 import { BILLING_OWNER_EMAIL, PLATFORM_BILLING_URL, roleName, type PlatformSchoolBilling } from '@shared/school-billing';
@@ -11,6 +12,7 @@ import { BILLING_OWNER_EMAIL, PLATFORM_BILLING_URL, roleName, type PlatformSchoo
 export function OwnerVerification({onVerified}:{onVerified:()=>void}) {
     const styles = useStyles();
     const api = useApi();
+    const { colors } = useTheme();
     const [sent,setSent] = useState(false);
     const [busy,setBusy] = useState(false);
     const [code,setCode] = useState('');
@@ -26,9 +28,12 @@ export function OwnerVerification({onVerified}:{onVerified:()=>void}) {
             setError(errorMessage(err,'Could not verify email.'));
         } finally {setBusy(false);}
     }
-    return <Card>
-        <Text style={styles.name}>Verify your owner email</Text>
-        <Text style={styles.note}>{sent?'Enter the 8-digit code sent to ':'We’ll send a code to '}{BILLING_OWNER_EMAIL}. It expires in 10 minutes.</Text>
+    return <Card style={styles.verify}>
+        <View style={styles.icon}><ShieldCheck size={28} color={colors.primary} /></View>
+        <Text style={styles.title}>Verify your owner email</Text>
+        <Text style={[styles.note,{textAlign:'center'}]}>{sent?'Enter the 8-digit code we sent to':'We’ll send a sign-in code to'}</Text>
+        <Text style={[styles.body,{textAlign:'center'}]}>{BILLING_OWNER_EMAIL}</Text>
+        {sent && <Text style={styles.note}>Your code expires in 10 minutes. Enter it only here.</Text>}
         {!!error && <ErrorBanner message={error} />}
         {sent && <>
             <TextField label="Email code" value={code} keyboardType="number-pad" onChangeText={v=>setCode(v.replace(/\D/g,'').slice(0,8))} />
@@ -77,6 +82,9 @@ function Results({url,page,setPage}:{url:string;page:number;setPage:(value:numbe
 }
 
 const useStyles = makeStyles(colors=>({
+    verify:{gap:spacing.sm,marginTop:spacing.lg},
+    title:{fontSize:21,fontFamily:fonts.bold,color:colors.foreground,textAlign:'center'},
+    icon:{alignSelf:'center',padding:14,borderRadius:16,backgroundColor:colors.primarySoft,marginBottom:spacing.sm},
     list:{gap:spacing.sm,marginTop:spacing.md},
     name:{fontFamily:fonts.bold,color:colors.foreground,fontSize:16},
     note:{fontFamily:fonts.regular,color:colors.muted,fontSize:13,marginVertical:spacing.xs},

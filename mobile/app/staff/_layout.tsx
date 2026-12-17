@@ -43,7 +43,7 @@ function StaffTabs() {
                 }}
             />
             {DETAIL_ROUTES.map((name) => (
-                <Tabs.Screen key={name} name={name} options={{ href: null }} />
+                <Tabs.Screen key={name} name={name} options={{ href: null, ...((name === 'pending-schools' || name === 'platform-billing') && { tabBarStyle: { display: 'none' } }) }} />
             ))}
         </Tabs>
     );

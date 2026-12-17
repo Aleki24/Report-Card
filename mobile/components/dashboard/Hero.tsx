@@ -10,7 +10,7 @@ import { useOptionalCurrentUser } from '@/lib/UserContext';
 import { roleLabel } from '@/lib/roles';
 import type { TermSummary } from '@shared/dashboard';
 import { formatLongToday, getGreeting, getSwahiliGreeting } from '@/lib/format';
-import { fonts, makeStyles, radius, spacing, useTheme } from '@/lib/theme';
+import { pageTitle, fonts, makeStyles, radius, spacing, useTheme } from '@/lib/theme';
 import { CountUp, PressScale } from './kit';
 
 /** Red, white, green, amber and blue: a strip of Maasai-style beadwork along the hero's foot. */
@@ -239,8 +239,8 @@ export function DashboardHero({ name, term, canEditTerms, eyebrow, summary, acti
     if (plain) {
         return (
             <View style={{ marginBottom: spacing.md }}>
-                <Text style={[styles.greeting, { color: colors.foreground, fontSize: 25, lineHeight: 32, marginBottom: 6 }]} accessibilityRole="header">{getGreeting()}, {name || 'there'}</Text>
-                <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 6 }}>{eyebrow ?? `${getSwahiliGreeting()} · ${formatLongToday()}`}</Text>
+                <Text style={[styles.greeting, { ...pageTitle, color: colors.foreground, marginBottom: 6 }]} accessibilityRole="header">{getGreeting()}, {name || 'there'}</Text>
+                <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 12, marginBottom: 6 }}>{eyebrow ?? `${getSwahiliGreeting()} · ${formatLongToday()}`}</Text>
                 <TermLine term={term} canEditTerms={canEditTerms} plain />
                 <View style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border }]}>
                     <Search size={17} color={colors.muted} />
