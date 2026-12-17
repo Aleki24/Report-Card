@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { File, Paths } from 'expo-file-system';
 import { saveToDevice } from '@/lib/saveFile';
-import { Alert, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { useApi } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { errorMessage, formatDate } from '@/lib/format';
-import { fonts, makeStyles, spacing } from '@/lib/theme';
-import { BackLink, Badge, Button, ButtonRow, Card, EmptyState, ErrorBanner, LoadingView, Notice, Screen, ScreenHeader, SectionLabel, ScrollTabs, SegmentedTabs, TextField } from '@/components/ui';
+import { fonts, makeStyles, spacing, useTheme } from '@/lib/theme';
+import { BackLink, Badge, Button, ButtonRow, Card, EmptyState, ErrorBanner, LoadingView, Notice, Screen, SectionLabel, ScrollTabs, TextField } from '@/components/ui';
 import { VERIFY_OWNER } from '@shared/owner-directory';
 import { DirectoryPanel, OwnerVerification } from './OwnerDirectory';
-import { formatKes } from '@shared/pricing';
+import { Building2, CircleDollarSign, ClipboardCheck, Clock3, ReceiptText, Users, WalletCards } from 'lucide-react-native';
+import { OwnerApprovals } from './OwnerApprovals';
+import { formatKes, PRICE_PER_TERM } from '@shared/pricing';
 import {
-    accountsCsv, filterSchools, ownerFilters, ownerTotals, roleName, PLATFORM_BILLING_URL, STATE_COPY, type InvoiceAction, type PaymentInstructions, type PlatformSchoolBilling, type SchoolInvoice,
+    GRACE_DAYS, accountsCsv, filterSchools, ownerFilters, ownerTotals, roleName, PLATFORM_BILLING_URL, STATE_COPY, type InvoiceAction, type PaymentInstructions, type PlatformSchoolBilling, type SchoolInvoice,
 } from '@shared/school-billing';
 
 interface Data { schools: PlatformSchoolBilling[]; instructions: PaymentInstructions }
@@ -40,11 +42,11 @@ function PaymentDetails({ initial, onSaved, onMessage }: { initial: PaymentInstr
     return (
         <Card>
             <TextField label="Paybill" value={form.paybill} onChangeText={set('paybill')} keyboardType="number-pad" />
-            <TextField label="Account (blank: school name)" value={form.account} onChangeText={set('account')} />
+            <TextField label="Account (defaults to school name)" value={form.account} onChangeText={set('account')} />
             <TextField label="Till" value={form.till} onChangeText={set('till')} keyboardType="number-pad" />
             <TextField label="Phone for questions" value={form.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
             <TextField label="Bank" value={form.bank} onChangeText={set('bank')} placeholder="Bank, branch, account name and number" multiline />
-            <Button label="Save" onPress={save} loading={saving} block />
+            <Button label="Save payment details" onPress={save} loading={saving} block />
         </Card>
     );
 }
@@ -79,7 +81,7 @@ function SchoolRow({ school, onDone, onMessage }: { school: PlatformSchoolBillin
     return (
         <Card style={{ marginBottom: spacing.sm }}>
             <View style={styles.head}>
-                <Text style={styles.name} numberOfLines={1}>{school.schoolName}</Text>
+                <Text style={[styles.name, { flex: 1 }]}>{school.schoolName}</Text>
                 <Badge label={copy.label} variant={BADGE[copy.tone]} />
             </View>
             <Text style={styles.sub}>
@@ -110,15 +112,22 @@ function SchoolRow({ school, onDone, onMessage }: { school: PlatformSchoolBillin
     );
 }
 
-/** The web's School billing, for the platform owner: where schools pay, and each school's invoice this term. */
-const sections = [{value:'billing',label:'Subscriptions'},{value:'users',label:'Users'},{value:'details',label:'Payment details'}];
+const sections = [
+    { value: 'billing', label: 'Subscriptions', icon: ReceiptText },
+    { value: 'users', label: 'Users', icon: Users },
+    { value: 'approvals', label: 'Approvals', icon: ClipboardCheck },
+    { value: 'details', label: 'Payment details', icon: WalletCards },
+] as const;
+type Section = typeof sections[number]['value'];
 
-export function OwnerDashboard({ controls }: { controls?: React.ReactNode }) {
+export function OwnerDashboard({ controls, initialTab = 'billing' }: { controls?: React.ReactNode; initialTab?: Section }) {
     const styles = useStyles();
-    const query = useApiQuery<Data>(PLATFORM_BILLING_URL, { private: true });
+    const { colors } = useTheme();
+    const [tab, setTab] = useState<Section>(initialTab);
+    // Approvers can have access to the queue without having billing access.
+    const query = useApiQuery<Data>(tab === 'approvals' ? null : PLATFORM_BILLING_URL, { private: true });
     const [message, setMessage] = useState<Message>(null);
     const data = query.data;
-    const [tab,setTab] = useState('billing');
     const [filter,setFilter] = useState('all');
     const [schoolId,setSchoolId] = useState('');
     const [search,setSearch] = useState('');
@@ -139,30 +148,55 @@ export function OwnerDashboard({ controls }: { controls?: React.ReactNode }) {
     };
 
     return (
-        <Screen onRefresh={query.refresh} refreshing={query.refreshing}>
-            {controls ?? <BackLink />}
-            <ScreenHeader title="Owner dashboard" />
+        <Screen key={tab + schoolId} onRefresh={tab === 'approvals' ? undefined : query.refresh} refreshing={query.refreshing}>
+            <View style={styles.bar}>
+                <Text style={styles.brand}>Skul<Text style={{color:colors.success}}>base</Text>  <Text style={styles.owner}>Owner</Text></Text>
+                {controls ?? <BackLink />}
+            </View>
+            {tab === 'approvals' || (data && !query.error) ? <>
+                <Text accessibilityRole="header" style={styles.title}>Owner dashboard</Text>
+                <View style={styles.nav}>
+                    {sections.map(({value, label, icon: Icon}) => {
+                        const active = tab === value;
+                        return <Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:active}}
+                            onPress={() => { setMessage(null); setSchoolId(''); setTab(value); }}
+                            style={[styles.tab, active && styles.selected]}>
+                            <Icon size={16} color={active ? colors.white : colors.muted} />
+                            <Text style={[styles.tabLabel, active && styles.selectedText]}>{label}</Text>
+                        </Pressable>;
+                    })}
+                </View>
+            </> : null}
             {message ? <Notice tone={message.tone} message={message.text} onDismiss={() => setMessage(null)} /> : null}
-            {query.error === VERIFY_OWNER ? <OwnerVerification onVerified={query.reload} /> : query.error ? (
+            {tab === 'approvals' ? <OwnerApprovals /> : query.error === VERIFY_OWNER ? <OwnerVerification onVerified={query.reload} /> : query.error ? (
                 <ErrorBanner message={query.error} onRetry={query.reload} />
             ) : !data ? (
                 <LoadingView />
             ) : (
                 <>
-                    <Card style={{marginBottom:spacing.md}}>
-                        <Text style={styles.name}>{schools.length} schools · {totals.users} accounts</Text>
-                        <Text style={styles.sub}>{formatKes(totals.collected)} collected to date</Text>
-                        <Text style={styles.sub}>{totals.unpaid} unpaid schools · {formatKes(totals.owed)} owed</Text>
-                        <Text style={styles.sub}>Due at term opening · 14 days before read-only access</Text>
-                    </Card>
-                    <SegmentedTabs tabs={sections} value={tab} onChange={t=>{setSchoolId('');setTab(t);}} />
+                    {tab === 'billing' && <>
+                        <View style={styles.grid}>
+                            {[
+                                {label:'Approved schools',value:schools.length,icon:Building2,color:colors.primary},
+                                {label:'User accounts',value:totals.users,icon:Users,color:colors.primary},
+                                {label:'Collected to date',value:formatKes(totals.collected),icon:CircleDollarSign,color:colors.success},
+                                {label:'Outstanding',value:formatKes(totals.owed),icon:Clock3,color:colors.warning},
+                            ].map(({label,value,icon:Icon,color})=>
+                                <View style={styles.metric} key={label}>
+                                    <View style={styles.metricLabel}><Icon size={16} color={color} /><Text style={styles.label}>{label}</Text></View>
+                                    <Text style={styles.amount}>{value}</Text>
+                                </View>)}
+                        </View>
+                        <Text style={styles.caption}>{formatKes(PRICE_PER_TERM)} per school at the start of each term. Unpaid schools switch to read-only after {GRACE_DAYS} days.</Text>
+                    </>}
                     {tab==='users' && selected ? <DirectoryPanel key={selected.schoolId} school={selected} close={()=>setSchoolId('')} /> : tab === 'details' ? <>
                         <SectionLabel>Where schools pay</SectionLabel>
                         <PaymentDetails initial={data.instructions} onSaved={query.refresh} onMessage={setMessage} />
                     </> : <>
+                        <Text style={styles.heading}>{tab === 'users' ? 'School directory' : 'School invoices'}</Text>
                         <TextField label="Search schools" value={search} onChangeText={setSearch} />
                         <ScrollTabs tabs={ownerFilters} value={filter} onChange={setFilter} />
-                        <Text style={styles.total}>{results.length} schools · {ownerTotals(results).active} active accounts</Text>
+                        <Text style={styles.total}>{results.length} of {schools.length} {schools.length === 1 ? 'school' : 'schools'} · {tab === 'billing' ? totals.unpaid + ' unpaid overall' : ownerTotals(results).active + ' active accounts'}</Text>
                         {tab==='users' && <Button label="Download summary CSV" disabled={!results.length} onPress={()=>void download()} />}
                         {!results.length && <EmptyState title="No matching schools" />}
                         {results.map(s => tab==='billing' ?
@@ -182,7 +216,23 @@ export function OwnerDashboard({ controls }: { controls?: React.ReactNode }) {
 
 const useStyles = makeStyles((colors) => ({
     head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    name: { flex: 1, fontSize: 15, fontFamily: fonts.bold, color: colors.foreground },
+    bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
+    brand: { color: colors.primary, fontSize: 21, fontFamily: fonts.display },
+    owner: { color: colors.muted, fontSize: 13, fontFamily: fonts.semibold },
+    title: { color: colors.foreground, fontSize: 24, fontFamily: fonts.bold, marginBottom: spacing.md },
+    nav: { flexDirection: 'row', flexWrap: 'wrap', padding: 5, gap: 4, marginBottom: spacing.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16 },
+    tab: { flexBasis: '47%', flexGrow: 1, minHeight: 46, borderRadius: 12, flexDirection: 'row', gap: 5, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
+    tabLabel: { color: colors.muted, fontFamily: fonts.semibold, fontSize: 13, flexShrink: 1, textAlign: 'center' },
+    selected: { backgroundColor: colors.primarySolid },
+    selectedText: { color: colors.white },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+    metric: { flexGrow: 1, flexBasis: '46%', padding: spacing.md, borderRadius: 16, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, gap: spacing.sm },
+    metricLabel: { gap: spacing.sm },
+    label: { fontSize: 12, fontFamily: fonts.medium, color: colors.muted, flexShrink: 1 },
+    amount: { fontSize: 18, fontFamily: fonts.bold, color: colors.foreground },
+    caption: { fontSize: 13, lineHeight: 20, fontFamily: fonts.regular, color: colors.muted, marginVertical: spacing.md },
+    heading: { fontSize: 18, fontFamily: fonts.bold, color: colors.foreground, marginBottom: spacing.sm },
+    name: { fontSize: 15, fontFamily: fonts.bold, color: colors.foreground },
     sub: { fontSize: 13, fontFamily: fonts.regular, color: colors.muted, marginTop: 4 },
     pay: { marginTop: spacing.sm, padding: spacing.sm, borderRadius: 12, backgroundColor: colors.mutedBg },
     total: { fontSize: 13, fontFamily: fonts.semibold, color: colors.foreground, marginBottom: spacing.sm },

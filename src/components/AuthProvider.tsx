@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useMemo, useCallback, useEf
 import { useUser, useAuth as useClerkAuth, useSession } from '@clerk/nextjs';
 import type { UserRole } from '@/types';
 import { resolveActiveRole } from '@/lib/roles';
+import { BILLING_OWNER_EMAIL } from '@/lib/school-billing';
 import { installPreviewFetch } from '@/lib/preview/preview-fetch';
 import { DEMO_SCHOOL_NAME } from '@/lib/preview/demo-school';
 import {
@@ -152,7 +153,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 // A requester whose school awaits approval explores on demo
                 // data. The fetch patch goes in before any page renders, so
                 // no page ever asks the real API for data it would refuse.
-                const inPreview = u?.role === 'PENDING' && data.schoolApprovalStatus === 'PENDING_APPROVAL';
+                const inPreview = clerkUser?.primaryEmailAddress?.emailAddress.trim().toLowerCase() !== BILLING_OWNER_EMAIL
+                    && u?.role === 'PENDING' && data.schoolApprovalStatus === 'PENDING_APPROVAL';
                 if (inPreview) {
                     installPreviewFetch();
                     setPreview(true);
@@ -204,7 +206,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             .finally(() => {
                 setIsProfileLoading(false);
             });
-    }, [isUserLoaded, userId, clerkUser?.emailAddresses, clerkUser?.firstName, clerkUser?.lastName, clerkUser?.hasImage, clerkUser?.imageUrl]);
+    }, [isUserLoaded, userId, clerkUser?.primaryEmailAddress?.emailAddress, clerkUser?.emailAddresses, clerkUser?.firstName, clerkUser?.lastName, clerkUser?.hasImage, clerkUser?.imageUrl]);
 
     useEffect(() => {
         fetchRoles().then(({ roles, baseRole: br }) => {

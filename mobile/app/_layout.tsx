@@ -41,12 +41,12 @@ const FONT_FILES = { PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, Plus
 const SUPPORTED_ROLES = [...STAFF_ROLES, 'STUDENT', 'PARENT'] as const;
 
 /** Every dead end before the app opens offers a way out, so an account is never stuck on one screen. */
-function SignOutButton() {
+function SignOutButton({ compact = false }: { compact?: boolean }) {
     const styles = useStyles();
     const { signOut, signingOut } = useSignOut();
     return (
-        <Pressable onPress={() => void signOut()} disabled={signingOut} accessibilityRole="button" style={styles.signOutButton}>
-            <Text style={styles.signOutText}>{signingOut ? "Signing out…" : "Sign out"}</Text>
+        <Pressable onPress={() => void signOut()} disabled={signingOut} accessibilityRole="button" style={compact ? styles.compact : styles.signOutButton}>
+            <Text style={compact ? styles.compactText : styles.signOutText}>{signingOut ? "Signing out…" : "Sign out"}</Text>
         </Pressable>
     );
 }
@@ -91,9 +91,8 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
 }
 
 function RoleGate() {
-    const { user } = useUser();
-    const [setup, setSetup] = useState(false);
-    const owner = user?.primaryEmailAddress?.emailAddress.toLowerCase() === BILLING_OWNER_EMAIL;
+    const { user, isLoaded } = useUser();
+    const owner = user?.primaryEmailAddress?.emailAddress.trim().toLowerCase() === BILLING_OWNER_EMAIL;
     const styles = useStyles();
     const { loading, error, deactivated, role, needsOnboarding, studentRecordMissing, reload } = useCurrentUser();
 
@@ -101,17 +100,14 @@ function RoleGate() {
         if (!loading) SplashScreen.hideAsync().catch(() => {});
     }, [loading]);
 
-    if (loading) return <BrandLoader />;
+    if (!isLoaded || loading) return <BrandLoader />;
 
     if (deactivated) {
         return <UnsupportedAccountScreen title="Account deactivated" reason={error ?? 'Your account has been deactivated. Please contact your administrator.'} />;
     }
 
-    if (owner && !setup && (needsOnboarding || !role || !isRoleIn(role, SUPPORTED_ROLES) || error)) {
-        return <OwnerDashboard controls={<>
-            <Pressable accessibilityRole="button" onPress={() => setSetup(true)}><Text style={styles.ownerLink}>School setup</Text></Pressable>
-            <SignOutButton />
-        </>} />;
+    if (owner && (needsOnboarding || !role || !isRoleIn(role, SUPPORTED_ROLES) || error)) {
+        return <OwnerDashboard key={user?.id} controls={<SignOutButton compact />} />;
     }
 
     if (error) {
@@ -254,7 +250,8 @@ const useStyles = makeStyles((colors) => ({
     centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, backgroundColor: colors.background, gap: spacing.md },
     title: { fontSize: 18, fontFamily: fonts.display, color: colors.foreground },
     body: { fontFamily: fonts.regular, fontSize: 13, color: colors.muted, textAlign: 'center' },
-    ownerLink: { color: colors.primary, paddingVertical: 12, fontFamily: fonts.semibold },
+    compact: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm },
+    compactText: { color: colors.muted, fontFamily: fonts.semibold, fontSize: 13 },
     signOutButton: { borderWidth: 1, borderColor: colors.danger, borderRadius: radius.md, paddingVertical: 12, paddingHorizontal: spacing.xl, marginTop: spacing.md },
     signOutText: { color: colors.danger, fontFamily: fonts.bold },
     errorScroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, backgroundColor: colors.background, gap: spacing.md },

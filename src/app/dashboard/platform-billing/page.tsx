@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
-import { Receipt, Smartphone } from 'lucide-react';
-import PageHeader from '@/components/dashboard/PageHeader';
+import { Building2, Users, CircleDollarSign, Clock3, RefreshCw, Search, Download, Smartphone } from 'lucide-react';
+import { OwnerNav } from '@/components/platform/OwnerNav';
 import { Button } from '@/components/ui/Button';
 import { FormField, InputField, TextareaField } from '@/components/ui/FormField';
 import { LoadError } from '@/components/ui/LoadError';
@@ -14,7 +14,7 @@ import { formatIsoDate } from '@/lib/dates';
 import { formatKes, PRICE_PER_TERM } from '@/lib/pricing';
 import { OwnerVerification, DirectoryPanel } from '@/components/platform/OwnerDirectory';
 import { VERIFY_OWNER } from '@/lib/owner-directory';
-import { ownerTotals, ownerFilters, accountsCsv, filterSchools, roleName, PLATFORM_BILLING_URL, type InvoiceAction, type PaymentInstructions, type PlatformSchoolBilling, type SchoolInvoice } from '@/lib/school-billing';
+import { GRACE_DAYS, ownerTotals, ownerFilters, accountsCsv, filterSchools, roleName, PLATFORM_BILLING_URL, type InvoiceAction, type PaymentInstructions, type PlatformSchoolBilling, type SchoolInvoice } from '@/lib/school-billing';
 
 interface Data { schools: PlatformSchoolBilling[]; instructions: PaymentInstructions }
 type Load = { state: 'loading' } | { state: 'ready'; data: Data } | { state: 'error'; message: string } | { state: 'forbidden' } | { state: 'verify' };
@@ -35,15 +35,16 @@ function PaymentDetails({ initial, onSaved }: { initial: PaymentInstructions; on
     };
     return (
         <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-bold"><Smartphone className="size-4 text-primary" aria-hidden />Where schools pay</h2>
+            <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><Smartphone className="size-4 text-primary" aria-hidden />Where schools pay</h2>
+            <p className="mb-5 text-sm text-muted-foreground">These payment instructions appear on every unpaid school invoice.</p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <FormField label="Paybill" htmlFor="pb"><InputField id="pb" inputMode="numeric" value={form.paybill} onChange={set('paybill')} /></FormField>
-                <FormField label="Account (blank: school name)" htmlFor="acc"><InputField id="acc" value={form.account} onChange={set('account')} /></FormField>
+                <FormField label="Account (defaults to school name)" htmlFor="acc"><InputField id="acc" value={form.account} onChange={set('account')} /></FormField>
                 <FormField label="Till" htmlFor="till"><InputField id="till" inputMode="numeric" value={form.till} onChange={set('till')} /></FormField>
                 <FormField label="Phone for questions" htmlFor="ph"><InputField id="ph" type="tel" value={form.phone} onChange={set('phone')} /></FormField>
                 <FormField label="Bank" htmlFor="bank" className="sm:col-span-2 lg:col-span-4"><TextareaField id="bank" rows={2} value={form.bank} onChange={set('bank')} placeholder="Bank, branch, account name and number" /></FormField>
             </div>
-            <div className="mt-3 flex justify-end"><Button onClick={() => void save()} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button></div>
+            <div className="mt-3 flex justify-end"><Button onClick={() => void save()} disabled={saving}>{saving ? 'Saving…' : 'Save payment details'}</Button></div>
         </section>
     );
 }
@@ -67,14 +68,14 @@ function SchoolRow({ school, onDone }: { school: PlatformSchoolBilling; onDone: 
         finally { setBusy(false); }
     };
     return (
-        <li className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
+        <li className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
             <div className="flex flex-wrap items-center gap-2">
                 <h3 className="min-w-0 flex-1 break-words text-base font-bold">{school.schoolName}</h3>
                 <StatusPill state={school.state} />
             </div>
             <p className="text-sm text-muted-foreground">
                 {school.learners.toLocaleString()} learners
-                {invoice && <> · {invoice.label} · <span className="font-semibold text-foreground">{formatKes(invoice.amount)}</span> · due {formatIsoDate(invoice.dueDate, { day: 'numeric', month: 'short' })}</>}
+                {invoice && <> · {invoice.label} · <span className="font-semibold text-foreground">{formatKes(invoice.amount)}</span> · <span className="whitespace-nowrap">due {formatIsoDate(invoice.dueDate, { day: 'numeric', month: 'short' })}</span></>}
             </p>
             {invoice?.status === 'DUE' && !paying && (
                 <div className="flex flex-wrap gap-2">
@@ -111,6 +112,10 @@ function SchoolRow({ school, onDone }: { school: PlatformSchoolBilling; onDone: 
 
 /** The platform owner's billing: where schools pay, and each school's invoice for this term. */
 export default function PlatformBillingPage() {
+    return <React.Suspense fallback={<div className="skeleton-bone h-64 rounded-2xl" />}><Billing /></React.Suspense>;
+}
+
+function Billing() {
     const [load, setLoad] = useState<Load>({ state: 'loading' });
     const reload = useCallback(async () => {
         try {
@@ -132,7 +137,8 @@ export default function PlatformBillingPage() {
     const [schoolId, setSchoolId] = useState('');
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState('all');
-    const [tab, setTab] = useState('Subscriptions');
+    const section = useSearchParams().get('tab');
+    const tab = section === 'users' ? 'Users' : section === 'payments' ? 'Payment details' : 'Subscriptions';
     const schools = load.state === 'ready' ? load.data.schools : [];
     const results = filterSchools(schools, search, filter);
     const summary = ownerTotals(schools);
@@ -147,48 +153,59 @@ export default function PlatformBillingPage() {
     };
     return (
         <div className="mx-auto w-full max-w-7xl pb-10">
-            <PageHeader title="Owner dashboard" eyebrow="Skulbase" icon={Receipt} hue="emerald"
-                action={<Link href="/dashboard/pending-schools" className="btn-secondary h-9">Pending schools</Link>} />
             {load.state === 'loading' && <div className="skeleton-bone h-64 rounded-2xl" />}
             {load.state === 'verify' && <OwnerVerification onVerified={reload} />}
             {load.state === 'forbidden' && <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Only the platform owner can see this.</p>}
             {load.state === 'error' && <LoadError title="Couldn't load billing" message={load.message} onRetry={() => void reload()} />}
             {load.state === 'ready' && (
-                <div className="flex flex-col gap-4">
-                    <section className="rounded-2xl bg-linear-to-br from-[#131c81] via-[#134bdf] to-[#082387] p-5 text-white sm:p-6">
-                        <p className="text-sm">{formatKes(PRICE_PER_TERM)} per school · Due at term opening · 14 days before read-only access</p>
-                        <div className="mt-5 grid grid-cols-2 gap-5 lg:grid-cols-4">
-                            {[[schools.length,'Approved schools'],[summary.users,'User accounts'],[formatKes(summary.collected),'Collected to date'],[formatKes(summary.owed),summary.unpaid + ' unpaid schools']].map(([value,label]) =>
-                                <div key={label}><p className="text-sm text-white/85">{label}</p><p className="mt-1 text-xl font-bold sm:text-2xl">{value}</p></div>)}
-                        </div>
-                    </section>
-                    <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1">
-                        {['Subscriptions','Users','Payment details'].map(t =>
-                            <button key={t} type="button" aria-pressed={tab===t} onClick={() => { setTab(t); setSchoolId(''); }}
-                                className={'min-h-11 grow rounded-lg px-3 text-sm font-semibold ' + (tab===t ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>{t}</button>)}
-                    </div>
+                <div className="flex flex-col gap-4 [&>nav]:mb-1 [&>h1]:mb-0">
+                    <OwnerNav active={tab} />
+                    {tab === 'Subscriptions' && <>
+                        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                            {[
+                                {label:'Approved schools', value:schools.length.toLocaleString(), icon:Building2, tone:'bg-primary/10 text-primary'},
+                                {label:'User accounts', value:summary.users.toLocaleString(), icon:Users, tone:'bg-violet-500/10 text-violet-600 dark:text-violet-300'},
+                                {label:'Collected to date', value:formatKes(summary.collected), icon:CircleDollarSign, tone:'bg-green-500/10 text-green-700 dark:text-green-300'},
+                                {label:'Outstanding', value:formatKes(summary.owed), icon:Clock3, tone:'bg-amber-500/10 text-amber-700 dark:text-amber-300'},
+                            ].map(({label,value,icon:Icon,tone}) =>
+                                <div key={label} className="min-w-0 rounded-2xl border border-border bg-card p-3 shadow-xs sm:p-5">
+                                    <dt className="flex flex-col items-start gap-2 text-xs font-medium text-muted-foreground sm:flex-row sm:items-center sm:text-sm">
+                                        <span className={'rounded-lg p-1.5 ' + tone}><Icon className="size-4" aria-hidden /></span>{label}
+                                    </dt>
+                                    <dd className="mt-3 text-lg font-bold tracking-tight tabular-nums [overflow-wrap:anywhere] sm:text-2xl">{value}</dd>
+                                </div>)}
+                        </dl>
+                        <p className="text-sm text-muted-foreground">{formatKes(PRICE_PER_TERM)} per school at the start of each term. Unpaid schools switch to read-only after {GRACE_DAYS} days.</p>
+                    </>}
                     {tab === 'Payment details' ? <PaymentDetails initial={load.data.instructions} onSaved={() => void reload()} /> : <>
                         {tab === 'Users' && selected ? <DirectoryPanel key={selected.schoolId} school={selected} close={() => setSchoolId('')} /> : <>
-                        <div className="flex flex-wrap items-center gap-3">
-                            <input type="search" aria-label="Search schools" placeholder="Search schools" className="min-h-11 min-w-0 grow rounded-xl border border-border bg-card px-3 text-sm" value={search} onChange={e => setSearch(e.target.value)} />
-                            <select aria-label="Subscription status" className="min-h-11 rounded-xl border border-border bg-card px-3 text-sm" value={filter} onChange={e=>setFilter(e.target.value)}>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-lg font-bold">{tab === 'Users' ? 'School directory' : 'School invoices'}</h2>
+                            {tab === 'Subscriptions' && <span className="text-sm text-muted-foreground">{summary.unpaid} unpaid {summary.unpaid === 1 ? 'school' : 'schools'}</span>}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <label className="relative min-w-0 grow basis-full sm:basis-48">
+                                <Search aria-hidden className="absolute top-3.5 left-3.5 size-4 text-muted-foreground" />
+                                <input type="search" aria-label="Search schools" placeholder="Search schools" className="min-h-11 w-full rounded-xl border border-border bg-card pr-3 pl-10 text-base sm:text-sm" value={search} onChange={e => setSearch(e.target.value)} />
+                            </label>
+                            <select aria-label="Subscription status" className="min-h-11 min-w-0 flex-auto rounded-xl sm:flex-initial border border-border bg-card px-3 text-sm" value={filter} onChange={e=>setFilter(e.target.value)}>
                                 {ownerFilters.map(f=><option key={f.value} value={f.value}>{f.label}</option>)}
                             </select>
-                            {tab === 'Users' && <Button disabled={!results.length} onClick={download}>Download summary CSV</Button>}
-                            <Button variant="outline" onClick={() => void reload()}>Refresh</Button>
+                            {tab === 'Users' && <Button className="order-last h-11 w-full rounded-xl sm:order-none sm:w-auto" disabled={!results.length} onClick={download}><Download aria-hidden />Download summary CSV</Button>}
+                            <Button className="h-11 rounded-xl bg-card" variant="outline" onClick={() => void reload()}><RefreshCw aria-hidden />Refresh</Button>
                         </div>
-                        <p className="text-sm text-muted-foreground">{results.length} of {schools.length} schools · {tab === 'Users' ? ownerTotals(results).active + ' active accounts in selection' : 'Oldest unpaid invoice shown first'}</p>
+                        <p className="text-sm text-muted-foreground" role="status">{results.length} of {schools.length} {schools.length === 1 ? 'school' : 'schools'} · {tab === 'Users' ? ownerTotals(results).active + ' active accounts in selection' : 'Oldest unpaid invoice shown first'}</p>
                         {!results.length && <p className="rounded-xl bg-card p-6 text-center text-sm">No matching schools.</p>}
                         {tab === 'Subscriptions' ? <ul className="grid gap-3">
                             {results.map(s => <SchoolRow key={s.schoolId + (s.state.kind === 'none' ? '' : s.state.invoice.id)} school={s} onDone={() => void reload()} />)}
                         </ul> : <div className="grid items-start gap-4 lg:grid-cols-2">
                             {results.map(s => <section key={s.schoolId} className="min-w-0 rounded-2xl border border-border bg-card p-4 shadow-sm">
-                                <h2 className="break-words font-bold">{s.schoolName}</h2>
+                                <h2 className="break-words text-base font-bold">{s.schoolName}</h2>
                                 <p className="mt-1 text-sm text-muted-foreground">{ownerTotals([s]).users} accounts · {s.learners} enrolled learners</p>
-                                <table className="mt-3 w-full text-right text-xs sm:text-sm"><thead><tr><th className="py-2 text-left">Role</th><th>Active</th><th>Inactive</th><th>Total</th></tr></thead>
+                                <table className="mt-3 w-full text-right text-xs tabular-nums sm:text-sm"><thead><tr><th className="py-2 text-left">Role</th><th>Active</th><th>Inactive</th><th>Total</th></tr></thead>
                                     <tbody>{s.accounts?.map(a=><tr className="border-t border-border" key={a.role}><td className="py-2 text-left">{roleName(a.role)}</td><td>{a.active}</td><td>{a.total-a.active}</td><td>{a.total}</td></tr>)}</tbody>
                                 </table>
-                                <div className="mt-3"><Button size="sm" onClick={() => setSchoolId(s.schoolId)}>View users</Button></div>
+                                <div className="mt-3"><Button className="w-full" variant="outline" onClick={() => setSchoolId(s.schoolId)}>View users</Button></div>
                                 {!s.accounts?.length && <p className="py-2 text-sm">No accounts yet.</p>}
                             </section>)}
                         </div>}

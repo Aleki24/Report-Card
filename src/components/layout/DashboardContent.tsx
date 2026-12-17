@@ -20,9 +20,9 @@ const COLLAPSE_KEY = 'sidebar-collapsed';
 export default function DashboardContent({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const pathname = usePathname();
-    const { user } = useUser();
+    const { user, isLoaded } = useUser();
     const ownerPage = pathname === PLATFORM_BILLING_PATH || pathname === '/dashboard/pending-schools';
-    const ownerCandidate = user?.primaryEmailAddress?.emailAddress.toLowerCase() === BILLING_OWNER_EMAIL;
+    const ownerCandidate = user?.primaryEmailAddress?.emailAddress.trim().toLowerCase() === BILLING_OWNER_EMAIL;
     const ownerShortcut = ownerCandidate
         && !ownerPage ? <Link href={PLATFORM_BILLING_PATH} className="mx-auto mb-4 flex w-full max-w-7xl items-center justify-between gap-3 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground">Owner dashboard <span>Subscriptions &amp; users →</span></Link> : null;
     const [collapsed, setCollapsedState] = useState(true);
@@ -47,38 +47,45 @@ export default function DashboardContent({ children }: { children: React.ReactNo
     // Pages are only ever linked for the roles that can use them, but a typed
     // URL, bookmark or stale link could still open, say, Fees as a student and
     // show a page whose every request is refused. Send such visits home.
-    const isForbiddenPath = !loading && !!role && !needsSchoolSetup && !canAccessPath(pathname, { role, can, hasModule });
+    const isForbiddenPath = !ownerPage && !loading && !!role && !needsSchoolSetup && !canAccessPath(pathname, { role, can, hasModule });
+
+    // Decide the destination before mounting a page with its own school redirects.
+    const onboarding = pathname === '/dashboard/onboarding';
+    const openOwner = ownerCandidate && !ownerPage &&
+        (onboarding || (!loading && (needsSchoolSetup || !profile?.school_id)));
 
     React.useEffect(() => {
-        if (ownerPage) return;
-        if (ownerCandidate && pathname === '/dashboard/onboarding') {
-            const params = new URLSearchParams(window.location.search);
-            if (!params.has('setup') && !params.has('join') && !params.has('next') && !params.has('code')) {
-                router.replace(PLATFORM_BILLING_PATH);
-                return;
-            }
-        }
-        if (!loading && needsSchoolSetup && pathname !== '/dashboard/onboarding') {
-            router.push('/dashboard/onboarding');
+        if (!isLoaded || ownerPage || (ownerCandidate && loading)) return;
+        if (openOwner) {
+            router.replace(PLATFORM_BILLING_PATH);
+        } else if (!loading && needsSchoolSetup && !onboarding) {
+            router.replace('/dashboard/onboarding');
         } else if (isForbiddenPath) {
             router.replace(homePathForRole(role));
         }
-    }, [loading, needsSchoolSetup, isForbiddenPath, pathname, role, router, ownerPage, ownerCandidate]);
+    }, [isLoaded, ownerCandidate, loading, needsSchoolSetup, isForbiddenPath, onboarding, role, router, ownerPage, openOwner]);
 
-    if (ownerPage && (needsSchoolSetup || !role)) {
-        return <main className="school-workspace min-h-screen bg-background p-4 sm:p-8">
-            <div className="mx-auto mb-5 flex max-w-7xl items-center justify-between">
-                <Link className="text-sm text-primary" href="/dashboard/onboarding?setup=1">School setup</Link>
-                <UserButton />
-            </div>
-            {children}
-        </main>;
+    if (!isLoaded || openOwner || (ownerCandidate && !ownerPage && loading)) return <ContentSkeleton />;
+
+    if (ownerPage) {
+        return <div key={user?.id} className="min-h-screen bg-background font-sans text-foreground [--font-display:Inter,system-ui,sans-serif] [&_main_button]:min-h-10">
+            <header className="border-b border-border bg-card">
+                <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+                    <Link href={PLATFORM_BILLING_PATH} className="flex items-center gap-3" aria-label="Skulbase owner dashboard">
+                        <span className="text-xl font-extrabold tracking-tight text-primary">Skul<span className="text-green-600 dark:text-green-400">base</span></span>
+                        <span className="border-l border-border pl-3 text-sm font-semibold text-muted-foreground">Owner</span>
+                    </Link>
+                    <UserButton />
+                </div>
+            </header>
+            <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+        </div>;
     }
 
     // Don't render sidebar and header if on onboarding page
     // (Its controls stay usable in preview: joining with an invite code is allowed.)
     if (pathname === '/dashboard/onboarding') {
-        return <main data-preview-allow>{ownerShortcut}{children}</main>;
+        return <main data-preview-allow>{children}</main>;
     }
 
     return (
