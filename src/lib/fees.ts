@@ -20,19 +20,42 @@ export function computeFeeStatus(total: number, paid: number): FeeStatus {
     return 'PARTIAL';
 }
 
-/**
- * A record is overdue once its due date's calendar day has fully elapsed
- * (not the instant the day begins) and there's still a balance owing.
- * due_date is a plain YYYY-MM-DD DATE column; parsed by hand so the
- * comparison is anchored to local calendar days instead of drifting with
- * UTC-vs-local midnight parsing.
- */
-export function isOverdue(dueDate: string | null | undefined, balance: number): boolean {
+/** A school day ends at midnight in Kenya, regardless of the device time zone. */
+export function isOverdue(dueDate: string | null | undefined, balance: number, now = Date.now()): boolean {
     if (!dueDate || balance <= 0) return false;
-    const [y, m, d] = dueDate.split('-').map(Number);
-    if (!y || !m || !d) return false;
-    const endOfDueDay = new Date(y, m - 1, d, 23, 59, 59, 999);
-    return endOfDueDay.getTime() < Date.now();
+    const end = Date.parse(dueDate.slice(0, 10) + 'T23:59:59.999+03:00');
+    return Number.isFinite(end) && now > end;
+}
+
+/** Accept e.g. 2500, 2,500 and 2500.50. Never silently truncate a mistyped amount. */
+export function feeAmount(input: unknown): number | null {
+    if (typeof input !== 'string' && typeof input !== 'number') return null;
+    const raw = String(input).trim();
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(raw)) return null;
+    const value = Number(raw.replaceAll(',', ''));
+    return Number.isSafeInteger(Math.round(value * 100)) ? value : null;
+}
+
+export function afterPayment(balance: number, amount: number): number {
+    return (Math.round(balance * 100) - Math.round(amount * 100)) / 100;
+}
+
+/** A credit belongs to its own bill. It must not clear another learner's arrears. */
+export function feeSummary(rows: readonly { totalFee: number; paidAmount: number; balance: number; dueDate?: string | null }[]) {
+    let billed = 0, received = 0, owed = 0, credit = 0, overdue = 0, late = 0;
+    for (const row of rows) {
+        billed += Math.round(row.totalFee * 100);
+        received += Math.round(row.paidAmount * 100);
+        const balance = Math.round(row.balance * 100);
+        owed += Math.max(0, balance);
+        credit += Math.max(0, -balance);
+        if (isOverdue(row.dueDate, balance)) { overdue += balance; late++; }
+    }
+    return {
+        billed: billed / 100, received: received / 100, owed: owed / 100, credit: credit / 100,
+        overdue: overdue / 100, late,
+        coverage: billed > 0 ? Math.max(0, Math.min(100, Math.round(100 * (billed - owed) / billed))) : null,
+    };
 }
 
 /**

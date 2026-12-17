@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw, Save } from 'lucide-react';
 import { TermSelect, type TermSelectYear } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import { computeFeeStatus, FEE_PAYMENT_METHODS, PAYMENT_REFERENCE, type FeePaymentMethod } from '@/lib/fees';
+import { computeFeeStatus, feeAmount, FEE_PAYMENT_METHODS, PAYMENT_REFERENCE, type FeePaymentMethod } from '@/lib/fees';
 
 /**
  * One method for the whole batch, so only those needing no reference of their
@@ -22,6 +22,8 @@ interface BatchEntryPanelProps {
     terms: TermOption[];
     years: TermSelectYear[];
     canManageFees: boolean;
+    canCollect: boolean;
+    initialTerm: string;
     /** Reload the page's fee records after a save. */
     onSaved: () => Promise<void>;
 }
@@ -30,9 +32,10 @@ interface BatchEntryPanelProps {
  * Bill a whole class for a term and enter money received, in one sheet.
  * Leaving the tab unmounts it, which clears the sheet.
  */
-export function BatchEntryPanel({ streams: gradeStreams, terms, years, canManageFees, onSaved }: BatchEntryPanelProps) {
+export function BatchEntryPanel({ streams: gradeStreams, terms, years, canManageFees, canCollect, initialTerm, onSaved }: BatchEntryPanelProps) {
     const [batchStream, setBatchStream] = useState('');
-    const [batchTerm, setBatchTerm] = useState('');
+    const [batchTerm, setBatchTerm] = useState(initialTerm);
+    const [includeExisting, setIncludeExisting] = useState(false);
     const [batchStudents, setBatchStudents] = useState<StudentOption[]>([]);
     const [batchEntries, setBatchEntries] = useState<Record<string, BatchEntry>>({});
     const [batchMethod, setBatchMethod] = useState<FeePaymentMethod>('CASH');
@@ -76,6 +79,8 @@ export function BatchEntryPanel({ streams: gradeStreams, terms, years, canManage
             setBatchEntries(Object.fromEntries(mapped.map(s => [s.id, emptyBatchEntry(byStudent.get(s.id) ?? null)])));
         } catch (err) {
             if (requestId !== batchLoadRef.current) return;
+            setBatchStudents([]);
+            setBatchEntries({});
             console.error('Failed to load batch students:', err);
             setBatchMsg({ type: 'error', text: 'Failed to load students.' });
         }
@@ -95,9 +100,17 @@ export function BatchEntryPanel({ streams: gradeStreams, terms, years, canManage
         }));
     };
 
+    const resetSheet = () => {
+        batchLoadRef.current++;
+        setBatchStudents([]);
+        setBatchEntries({});
+        setIncludeExisting(false);
+        setBatchMsg(null);
+    };
+
     const applyToAll = (field: 'total' | 'dueDate', value: string) => {
         if (!value) return;
-        setBatchEntries(prev => Object.fromEntries(Object.entries(prev).map(([id, e]) => [id, { ...e, [field]: value }])));
+        setBatchEntries(prev => Object.fromEntries(Object.entries(prev).map(([id, e]) => [id, e.existing && !includeExisting ? e : { ...e, [field]: value }])));
     };
 
     const batchChanges = useMemo(() => {
@@ -108,6 +121,16 @@ export function BatchEntryPanel({ streams: gradeStreams, terms, years, canManage
     }, [batchEntries]);
 
     const saveBatch = async () => {
+        if (batchSaving) return;
+        for (const [id, entry] of Object.entries(batchEntries)) {
+            const invalidBill = canManageFees && entry.total !== '' && feeAmount(entry.total) === null;
+            const invalidPayment = canCollect && entry.payNow !== '' && feeAmount(entry.payNow) === null;
+            if (invalidBill || invalidPayment) {
+                const name = batchStudents.find(s => s.id === id)?.name ?? 'This learner';
+                setBatchMsg({ type: 'error', text: name + ' has an invalid ' + (invalidBill ? 'fee' : 'payment') + '. Enter 0 or more with up to two decimal places.' });
+                return;
+            }
+        }
         setBatchSaving(true);
         setBatchMsg(null);
         const errors: string[] = [];
@@ -117,27 +140,18 @@ export function BatchEntryPanel({ streams: gradeStreams, terms, years, canManage
 
         // A few at a time: a class of fifty used to send up to a hundred requests at once.
         await runLimited(Object.entries(batchEntries), BATCH_CONCURRENCY, async ([studentId, entry]) => {
-            const payNow = Number(entry.payNow) || 0;
-            const saveFee = feeChanged(entry);
+            const payNow = canCollect ? feeAmount(entry.payNow) ?? 0 : 0;
+            const saveFee = canManageFees && feeChanged(entry);
             if (!saveFee && payNow <= 0) return;
 
             const total = Number(entry.total);
-            if (entry.total !== '' && (isNaN(total) || total < 0)) {
-                errors.push(`${nameOf(studentId)}: the fee must be 0 or more`);
-                return;
-            }
-            if (payNow < 0) {
-                errors.push(`${nameOf(studentId)}: a payment can't be negative. Void a receipt from Payment history instead.`);
-                return;
-            }
-
             let feeId = entry.existing?.id ?? null;
             if (saveFee) {
                 try {
                     const res = await fetch('/api/school/fees', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ student_id: studentId, term_id: batchTerm, total_fee: total, due_date: entry.dueDate || null, notes: entry.notes || null }),
+                        body: JSON.stringify({ student_id: studentId, term_id: batchTerm, create_only: !entry.existing, total_fee: total, due_date: entry.dueDate || null, notes: entry.notes || null }),
                     });
                     const body: { data?: { id: string }; error?: string } = await res.json();
                     if (!res.ok || !body.data) {
@@ -187,20 +201,24 @@ export function BatchEntryPanel({ streams: gradeStreams, terms, years, canManage
     };
 
     return (
-        <div>
+        <fieldset className="min-w-0" disabled={batchSaving}>
             <div className="mb-4 rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
-                <h2 className="font-semibold">Batch fee entry</h2>
+                <h2 className="font-semibold">Class register</h2>
+                {canManageFees && <label className="my-3 flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={includeExisting} onChange={e => setIncludeExisting(e.target.checked)} />
+                    Apply the class fee and due date to existing bills too. Leave off to only fill unbilled learners.
+                </label>}
                 <div className="grid gap-3 md:grid-cols-2">
                     <div>
                         <label htmlFor="batch-class" className="mb-2 block text-xs font-medium text-muted-foreground">Class</label>
-                        <select id="batch-class" className="input-field w-full" value={batchStream} onChange={e => setBatchStream(e.target.value)}>
+                        <select id="batch-class" className="input-field w-full" value={batchStream} disabled={batchSaving} onChange={e => { resetSheet(); setBatchStream(e.target.value); }}>
                             <option value="">Select class…</option>
                             {gradeStreams.map(gs => <option key={gs.id} value={gs.id}>{gs.full_name}</option>)}
                         </select>
                     </div>
                     <div>
                         <label htmlFor="batch-term" className="mb-2 block text-xs font-medium text-muted-foreground">Term</label>
-                        <TermSelect id="batch-term" terms={terms} years={years} value={batchTerm} onChange={setBatchTerm} emptyLabel="Select term…" />
+                        <TermSelect id="batch-term" terms={terms} years={years} value={batchTerm} onChange={value => { if (!batchSaving && value !== batchTerm) { resetSheet(); setBatchTerm(value); } }} emptyLabel="Select term…" />
                     </div>
                 </div>
 
@@ -208,14 +226,14 @@ export function BatchEntryPanel({ streams: gradeStreams, terms, years, canManage
                     <div className={cn('mt-4 grid gap-3 border-t border-border/60 pt-4', canManageFees && 'md:grid-cols-3')}>
                         {canManageFees && (<>
                         <div>
-                            <label htmlFor="bulk-fee" className="mb-2 block text-xs font-medium text-muted-foreground">Same fee for everyone (KSh)</label>
+                            <label htmlFor="bulk-fee" className="mb-2 block text-xs font-medium text-muted-foreground">Class fee (KSh)</label>
                             <div className="flex gap-2">
                                 <input id="bulk-fee" type="number" inputMode="decimal" min="0" step="0.01" className="input-field min-w-0 flex-1" placeholder="e.g. 45000" value={bulkFee} onChange={e => setBulkFee(e.target.value)} />
                                 <button type="button" className="btn-secondary h-11 shrink-0" onClick={() => applyToAll('total', bulkFee)} disabled={!bulkFee}>Apply</button>
                             </div>
                         </div>
                         <div>
-                            <label htmlFor="bulk-due" className="mb-2 block text-xs font-medium text-muted-foreground">Same due date for everyone</label>
+                            <label htmlFor="bulk-due" className="mb-2 block text-xs font-medium text-muted-foreground">Class due date</label>
                             <div className="flex gap-2">
                                 <input id="bulk-due" type="date" className="input-field min-w-0 flex-1" value={bulkDue} onChange={e => setBulkDue(e.target.value)} />
                                 <button type="button" className="btn-secondary h-11 shrink-0" onClick={() => applyToAll('dueDate', bulkDue)} disabled={!bulkDue}>Apply</button>
@@ -224,7 +242,7 @@ export function BatchEntryPanel({ streams: gradeStreams, terms, years, canManage
                         </>)}
                         <div>
                             <label htmlFor="batch-method" className="mb-2 block text-xs font-medium text-muted-foreground">Payments below were received by</label>
-                            <select id="batch-method" className="input-field w-full" value={batchMethod} onChange={e => setBatchMethod(e.target.value as FeePaymentMethod)}>
+                            <select disabled={!canCollect} id="batch-method" className="input-field w-full" value={batchMethod} onChange={e => setBatchMethod(e.target.value as FeePaymentMethod)}>
                                 {BATCH_METHODS.map(m => <option key={m} value={m}>{methodLabel(m)}</option>)}
                             </select>
                         </div>
@@ -284,7 +302,7 @@ export function BatchEntryPanel({ streams: gradeStreams, terms, years, canManage
                                                 </td>
                                                 <td data-label="Paid so far" className="text-right tabular-nums text-muted-foreground">{paidSoFar.toLocaleString()}</td>
                                                 <td data-label="Payment now">
-                                                    <input type="number" inputMode="decimal" min="0" step="0.01" className="input-field input-field-sm w-full min-w-24" placeholder="0" aria-label={`Payment received now for ${s.name}`} value={entry.payNow} onChange={e => updateBatchEntry(s.id, 'payNow', e.target.value)} disabled={!canManageFees && !entry.existing} title={!canManageFees && !entry.existing ? 'Not billed yet: the bursar or an admin sets the fee first' : undefined} />
+                                                    <input type="number" inputMode="decimal" min="0" step="0.01" className="input-field input-field-sm w-full min-w-24" placeholder="0" aria-label={`Payment received now for ${s.name}`} value={entry.payNow} onChange={e => updateBatchEntry(s.id, 'payNow', e.target.value)} disabled={!canCollect || (!canManageFees && !entry.existing)} title={!canManageFees && !entry.existing ? 'Not billed yet: the bursar or an admin sets the fee first' : undefined} />
                                                 </td>
                                                 <td data-label="Balance after" className="text-right font-mono font-semibold tabular-nums" style={{ color: hasTotal ? balanceColor(balance) : undefined }}>
                                                     {hasTotal ? balance.toLocaleString() : '—'}
@@ -322,6 +340,6 @@ export function BatchEntryPanel({ streams: gradeStreams, terms, years, canManage
                     </div>
                 </>
             )}
-        </div>
+        </fieldset>
     );
 }

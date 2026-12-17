@@ -60,6 +60,8 @@ export default function OnboardingWizard() {
     status: string | null; schoolName: string | null; note: string | null;
   } | null>(null);
   const [approvalChecked, setApprovalChecked] = useState(false);
+  const [approvalFailed, setApprovalFailed] = useState(false);
+  const [approvalAttempt, retryApproval] = useState(0);
 
   // Onboarding is only for users who haven't joined a school yet: PENDING
   // accounts, or admins whose school setup is unfinished. Anyone who already
@@ -81,17 +83,18 @@ export default function OnboardingWizard() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/school/approval-status')
-      .then(r => (r.ok ? r.json() : null))
+    fetch('/api/school/approval-status', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error('Could not check approval'))))
       .then(d => {
         if (cancelled) return;
+        if (typeof d?.hasSchool !== 'boolean') throw new Error('Invalid approval status');
         // Someone joining with a code skips the waiting screen for their own request.
         if (d?.hasSchool && !(joining && d.status === 'PENDING_APPROVAL')) setApproval({ status: d.status, schoolName: d.schoolName, note: d.note });
       })
-      .catch(() => { /* fall through to the normal wizard */ })
+      .catch(() => { if (!cancelled && !joining) setApprovalFailed(true); })
       .finally(() => { if (!cancelled) setApprovalChecked(true); });
     return () => { cancelled = true; };
-  }, [joining]);
+  }, [joining, approvalAttempt]);
 
   const awaitingApproval = approval?.status === 'PENDING_APPROVAL';
   const wasRejected = approval?.status === 'REJECTED';
@@ -108,14 +111,22 @@ export default function OnboardingWizard() {
   const [classPlans, setClassPlans] = useState<Record<string, ClassPlan>>({});
   const [offerSubjects, setOfferSubjects] = useState(true);
 
+  const [gradeError, setGradeError] = useState(false);
+  const [gradeAttempt, retryGrades] = useState(0);
+
   // The standard grades, fetched once the admin starts setting a school up.
   useEffect(() => {
     if (selectedRole !== 'ADMIN' || standardGrades.length > 0) return;
-    fetch('/api/school/onboarding')
+    const controller = new AbortController();
+    fetch('/api/school/onboarding', { signal: controller.signal })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error('Could not load the grade list'))))
-      .then((d: { grades: StandardGrade[] }) => setStandardGrades(d.grades))
-      .catch((err: Error) => toast.error(err.message));
-  }, [selectedRole, standardGrades.length]);
+      .then((d: { grades: StandardGrade[] }) => {
+        if (!Array.isArray(d.grades) || !d.grades.length) throw new Error('No grades available');
+        if (!controller.signal.aborted) { setStandardGrades(d.grades); setGradeError(false); }
+      })
+      .catch(() => { if (!controller.signal.aborted) setGradeError(true); });
+    return () => controller.abort();
+  }, [selectedRole, standardGrades.length, gradeAttempt]);
 
   const onboardingState: OnboardingState = { schoolName, schoolEmail, schoolPhone, schoolAddress, academicYear, term, curricula, classPlans, offerSubjects };
   /** Ticked grades still inside the chosen curricula (unticking a curriculum drops its grades). */
@@ -126,7 +137,6 @@ export default function OnboardingWizard() {
 
   // --- Teacher/Student Form State ---
   const [inviteCode, setInviteCode] = useState('');
-  const [admissionNumber, setAdmissionNumber] = useState('');
 
   // Allow deep-linking with the invite code (e.g. /dashboard/onboarding?role=TEACHER&code=A7X3K9)
   // so a code the user already provided elsewhere doesn't have to be retyped.
@@ -297,6 +307,12 @@ export default function OnboardingWizard() {
 
   // Hold the wizard back until we know whether a request is already pending,
   // so the create-a-school option never flashes up for someone who has one.
+  if (approvalFailed) return <main className="mx-auto max-w-md space-y-4 p-6">
+    <p role="alert">We couldn’t check whether you already have a school request. Try again before starting a new one.</p>
+    <button type="button" className="btn-primary" onClick={() => { setApprovalChecked(false); setApprovalFailed(false); retryApproval(n => n + 1); }}>Retry</button>
+    <a className="btn-secondary" href="/dashboard/onboarding?join=1">Join with a code</a>
+  </main>;
+
   if (!approvalChecked) {
     return (
       <div className="min-h-screen bg-muted/30 flex items-center justify-center">
@@ -557,7 +573,7 @@ export default function OnboardingWizard() {
 
               {currentStep === 4 && (
                 <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                  {standardGrades.length === 0 ? (
+                  {gradeError ? <div role="alert">Could not load grades. <button type="button" className="btn-secondary" onClick={() => { setGradeError(false); retryGrades(n => n + 1); }}>Retry</button></div> : standardGrades.length === 0 ? (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading grades…</div>
                   ) : (
                     <ClassesStep grades={standardGrades} curricula={curricula} plans={classPlans} onChange={setClassPlans} />

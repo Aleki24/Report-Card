@@ -295,9 +295,11 @@ function Loads({ onChange }: { onChange: () => void }) {
  * subjects taught at the same time, and the loads themselves.
  */
 export function HoursStep({ plan, focus, onChange }: { plan: TimetablePlan; focus: string | null; onChange: () => void }) {
+    const [chosen, setChosen] = useState(focus);
     const over = plan.classes.filter(c => !c.fits).length;
     const differing = plan.classes.filter(c => c.offMinistry.length > 0).length;
     const ordered = useMemo(() => [...plan.classes].sort((a, b) => Number(a.fits) - Number(b.fits) || Number(b.streamId === focus) - Number(a.streamId === focus)), [plan.classes, focus]);
+    const selected = chosen === '' || ordered.some(c => c.streamId === chosen) ? chosen ?? '' : ordered[0]?.streamId ?? '';
     return (
         <div className="flex flex-col gap-6">
             {plan.classes.length > 0 && (
@@ -306,18 +308,23 @@ export function HoursStep({ plan, focus, onChange }: { plan: TimetablePlan; focu
                         <span className={cn('rounded-full px-2.5 py-1 font-semibold', over ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300' : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300')}>{over ? `${over} class${over === 1 ? '' : 'es'} over the week` : 'Every class fits its week'}</span>
                         <span className={cn('rounded-full px-2.5 py-1 font-semibold', differing ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300' : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300')}>{differing ? `${differing} class${differing === 1 ? '' : 'es'} differ from the Ministry` : 'Lessons match the Ministry'}</span>
                     </div>
-                    <ul className="grid gap-3 lg:grid-cols-2">{ordered.map(c => <ClassCard key={c.streamId} c={c} onApplied={onChange} />)}</ul>
+                    <label className="flex flex-col gap-1 text-sm font-medium">Check class hours
+                        <select className="h-11 rounded-xl border border-border bg-background px-3" value={selected} onChange={e => setChosen(e.target.value)}>
+                            <option value="">All classes</option>
+                            {ordered.map(c => <option key={c.streamId} value={c.streamId}>{c.name}{!c.fits && ' · Over capacity'}</option>)}
+                        </select>
+                    </label>
+                    <ul className={cn('grid gap-3', !selected && 'lg:grid-cols-2')}>{ordered.filter(c => !selected || c.streamId === selected).map(c => <ClassCard key={c.streamId} c={c} onApplied={onChange} />)}</ul>
                 </div>
             )}
-            <section className="flex flex-col gap-3">
-                <div>
-                    <h3 className="text-sm font-semibold">When subjects are best taught</h3>
-                    <p className="text-xs text-muted-foreground">When each subject is best taught.</p>
-                </div>
-                <SubjectTimes plan={plan} onChange={onChange} />
-            </section>
-            <TaughtTogether onChange={onChange} />
             <Loads onChange={onChange} />
+            <details className="rounded-xl border border-border p-4">
+                <summary className="cursor-pointer text-sm font-semibold">Preferred lesson times and subjects taught together</summary>
+                <div className="mt-4 grid gap-4">
+                    <SubjectTimes plan={plan} onChange={onChange} />
+                    <TaughtTogether onChange={onChange} />
+                </div>
+            </details>
         </div>
     );
 }

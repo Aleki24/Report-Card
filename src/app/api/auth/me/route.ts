@@ -24,7 +24,8 @@ export async function GET() {
       .eq('id', clerkAuth.userId)
       .maybeSingle();
 
-    let { data: dbUser } = await loadProfile();
+    let { data: dbUser, error: profileError } = await loadProfile();
+    if (profileError) throw profileError;
 
     // Auto-create the profile if the account exists in Clerk but not in
     // Supabase (the webhook didn't fire, or the row went with a deleted school).
@@ -42,7 +43,8 @@ export async function GET() {
         return NextResponse.json({ error: 'Failed to create user profile' }, { status: 500 });
       }
 
-      ({ data: dbUser } = await loadProfile());
+      ({ data: dbUser, error: profileError } = await loadProfile());
+      if (profileError) throw profileError;
     }
 
     if (!dbUser) {
@@ -60,7 +62,8 @@ export async function GET() {
     // A learner the school deactivated or transferred keeps an active users
     // row; their record's status locks them out (see lib/student/status-access).
     if (dbUser.role === 'STUDENT') {
-      const { data: learner } = await supabase.from('students').select('status').eq('id', dbUser.id).maybeSingle();
+      const { data: learner, error: learnerError } = await supabase.from('students').select('status').eq('id', dbUser.id).maybeSingle();
+      if (learnerError) throw learnerError;
       if (isLockedOutStudentStatus(learner?.status)) {
         return NextResponse.json({ error: LOCKED_OUT_STUDENT_MESSAGE, code: 'ACCOUNT_DEACTIVATED' }, { status: 403 });
       }
@@ -72,11 +75,12 @@ export async function GET() {
     let schoolOnboardingCompleted: boolean = false;
     let schoolApprovalStatus: string | null = null;
     if (dbUser.school_id) {
-      const { data: school } = await supabase
+      const { data: school, error: schoolError } = await supabase
         .from('schools')
         .select('name, logo_url, onboarding_completed, approval_status')
         .eq('id', dbUser.school_id)
         .maybeSingle();
+      if (schoolError || !school) throw schoolError ?? new Error('Missing school');
       schoolName = school?.name || null;
       schoolLogoUrl = school?.logo_url || null;
       schoolOnboardingCompleted = school?.onboarding_completed || false;
@@ -88,11 +92,12 @@ export async function GET() {
     // any student page; the apps say so once instead of erroring on each.
     let studentRecordMissing = false;
     if (dbUser.role === 'STUDENT') {
-      const { data: studentRow } = await supabase
+      const { data: studentRow, error: studentError } = await supabase
         .from('students')
         .select('id')
         .eq('id', dbUser.id)
         .maybeSingle();
+      if (studentError) throw studentError;
       studentRecordMissing = !studentRow;
     }
 
@@ -127,7 +132,7 @@ export async function GET() {
       activeRole,
       studentRecordMissing,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[/api/auth/me] Error:', err);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

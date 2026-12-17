@@ -3,7 +3,7 @@ import { MPESA_RECEIPT_UNIQUE_INDEX, internalError, isUniqueViolation, writeErro
 import { canViewStudentFees } from '@/lib/auth-server';
 import { getAccess, type Access } from '@/lib/platform/access';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
-import { FEE_PAYMENT_METHODS, mapFeePaymentRow, normalizeReference, referenceProblem, type FeePaymentMethod } from '@/lib/fees';
+import { feeAmount, FEE_PAYMENT_METHODS, mapFeePaymentRow, normalizeReference, referenceProblem, type FeePaymentMethod } from '@/lib/fees';
 import { methodLabel } from '@/lib/fee-account';
 
 interface FeeRecordAccess {
@@ -76,11 +76,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         const body = await request.json();
         const { amount, method, paid_at, notes, payer_name, phone_number, mpesa_receipt_number, reference } = body;
 
-        const amountValue = Number(amount);
-        if (!amount || isNaN(amountValue) || amountValue <= 0) {
-            return NextResponse.json({ error: 'amount must be a positive number' }, { status: 400 });
+        const amountValue = feeAmount(amount);
+        if (amountValue === null || amountValue <= 0) {
+            return NextResponse.json({ error: 'Enter a positive amount with up to two decimal places.' }, { status: 400 });
         }
-        const methodValue: FeePaymentMethod = FEE_PAYMENT_METHODS.includes(method) ? method : 'CASH';
+        if (method != null && !FEE_PAYMENT_METHODS.includes(method)) {
+            return NextResponse.json({ error: 'Choose a payment method.' }, { status: 400 });
+        }
+        const methodValue: FeePaymentMethod = method ?? 'CASH';
 
         // Every non-cash payment carries what traces it: the M-Pesa code, the
         // bank slip or the cheque number. Older app builds send the M-Pesa code

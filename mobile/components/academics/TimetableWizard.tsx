@@ -15,7 +15,7 @@ import {
     IMPORT_LOADS_NOTE, LOAD_DEFAULTS, LOAD_FIELDS, MATCH_MINISTRY_CONFIRM, MINISTRY_LOADS_NOTE, ROOM_DEFAULTS, ROOM_FIELDS, importLoadsMessage, loadLessonsLabel, newDraftName, withBreaksFixed,
     type ImportLoadsResult, type Room, type TeachingLoad,
 } from '@shared/ops/forms/academics';
-import { Button, ButtonRow, Card, ChipSelect, LoadingView, ProgressBar, TextField, useScrollToView } from '@/components/ui';
+import { Button, ButtonRow, Card, ChipSelect, ErrorBanner, LoadingView, ProgressBar, TextField, useScrollToView } from '@/components/ui';
 import { useRefreshSignal } from '@/components/ops/bits';
 import { ResourceList } from '@/components/ops/ResourceList';
 import { useToast } from '@/components/Toast';
@@ -236,12 +236,15 @@ function FitChooser({ c, onApplied, onEditLoads }: { c: TimetablePlan['classes']
 }
 
 /** Each class's week against its periods, with the option blocks its electives run in. */
-function ClassFit({ plan, onApplied, onEditLoads }: { plan: TimetablePlan; onApplied: () => void; onEditLoads: (className: string) => void }) {
+function ClassFit({ plan, focus, onApplied, onEditLoads }: { plan: TimetablePlan; focus?: string; onApplied: () => void; onEditLoads: (className: string) => void }) {
     const { colors } = useTheme();
     const styles = useStyles();
     const api = useApi();
     const toast = useToast();
     const [adding, setAdding] = useState<string | null>(null);
+    const [chosen, setChosen] = useState(focus);
+    const selected = chosen === 'all' || plan.classes.some(c => c.streamId === chosen)
+        ? chosen : (plan.classes.find(c => !c.fits) ?? plan.classes[0])?.streamId;
     // Non-examined lessons the level expects (PE, Life Skills, ICT, CSL) that are not on a class's timetable.
     const addMissing = async (streamId: string) => {
         setAdding(streamId);
@@ -257,7 +260,10 @@ function ClassFit({ plan, onApplied, onEditLoads }: { plan: TimetablePlan; onApp
     };
     return (
         <View>
-            {plan.classes.map((c) => (
+            {plan.classes.length > 1 && <ChipSelect layout="picker" label="Check class hours" value={selected ?? 'all'}
+                options={[{ label: 'All classes', value: 'all' }, ...plan.classes.map(c => ({ value: c.streamId, label: c.name + (c.fits ? '' : ' · Over capacity') }))]}
+                onChange={setChosen} />}
+            {plan.classes.filter(c => selected === 'all' || c.streamId === selected).map((c) => (
                 <View key={c.streamId} style={[styles.fit, !c.fits && { borderColor: colors.danger }]}>
                     <View style={styles.fitHead}>
                         <Text style={styles.fitName}>{c.name}</Text>
@@ -507,6 +513,10 @@ export function TimetableWizard() {
     const styles = useStyles();
     const api = useApi();
     const toast = useToast();
+    const [loadError, setLoadError] = useState('');
+    const [showAll, setShowAll] = useState(false);
+    const [extras, setExtras] = useState(false);
+    const latest = useRef(0);
     const [plan, setPlan] = useState<TimetablePlan | null>(null);
     const [config, setConfig] = useState<TimetableConfig | null>(null);
     const [open, setOpen] = useState<StudioCardId | null>(null);
@@ -514,6 +524,7 @@ export function TimetableWizard() {
     const [builderKey, setBuilderKey] = useState(0);
     const [dayKey, setDayKey] = useState(0);
     const [fixing, setFixing] = useState(false);
+    const [focus, setFocus] = useState<string>();
     const [loadsFilter, setLoadsFilter] = useState('');
     const loadsListRef = useRef<View | null>(null);
     const scrollToView = useScrollToView();
@@ -521,15 +532,18 @@ export function TimetableWizard() {
     const cardRef = (card: StudioCardId) => (view: View | null) => { cardViews.current[card] = view; };
 
     const refresh = useCallback(async () => {
+        const request = ++latest.current;
         try {
             const [next, cfg] = await Promise.all([
                 opsGet<TimetablePlan>(api, '/api/academics/timetable/plan'),
                 opsGet<TimetableConfig>(api, CONFIG_URL),
             ]);
+            if (request !== latest.current) return;
+            setLoadError('');
             setPlan(next);
             setConfig(cfg);
             setOpen((o) => o ?? firstCard(next));
-        } catch (err) { toast.error(errorMessage(err, 'Could not load the timetable setup')); }
+        } catch (err) { if (request === latest.current) setLoadError(errorMessage(err, 'Could not load the timetable setup')); }
     }, [api, toast]);
     useEffect(() => { void refresh(); }, [refresh]);
     useRefreshSignal(refresh);
@@ -541,13 +555,14 @@ export function TimetableWizard() {
             toast.success('Draft generated. Check it, move anything you like, then publish.');
             setBuilderKey((k) => k + 1);
             await refresh();
-            setOpen('drafts');
+            show('drafts');
         } catch (err) { toast.error(errorMessage(err, 'Could not generate')); }
         finally { setGenerating(false); }
     };
 
     /** Open a part of the setup and bring it into view. */
     const show = (card: StudioCardId) => {
+        if (card === 'rooms' || card === 'rules') setExtras(true);
         setOpen(card);
         setTimeout(() => scrollToView(cardViews.current[card] ?? null), 80);
     };
@@ -564,6 +579,7 @@ export function TimetableWizard() {
         finally { setFixing(false); }
     };
 
+    if (loadError) return <ErrorBanner message={loadError} onRetry={() => void refresh()} />;
     if (!plan || !config) return <LoadingView />;
     const ready = plan.blockers.length === 0;
     const stateOf = (card: StudioCardId): CardState => {
@@ -591,12 +607,14 @@ export function TimetableWizard() {
                     </View>
                 </View>
                 <Text style={styles.heroText}>{ready ? 'Every class fits its week. Generate a draft, check it, then publish.' : 'Fix these, then generate.'}</Text>
-                {plan.blockers.map((b, i) => (
-                    <BlockerRow key={i} blocker={b} busy={fixing} onFix={() => void setBreaks()} onOpen={() => show(b.card)} />
+                {plan.blockers.slice(0, showAll ? undefined : 1).map((b, i) => (
+                    <BlockerRow key={i} blocker={b} busy={fixing} onFix={() => void setBreaks()} onOpen={() => { setFocus(b.streamId); show(b.card); }} />
                 ))}
+                {plan.blockers.length > 1 && <Button variant="ghost" label={showAll ? 'Show first issue only' : 'Show all ' + plan.blockers.length + ' issues'} onPress={() => setShowAll(!showAll)} />}
+                <Button variant="ghost" label="Refresh checks" onPress={() => void refresh()} />
                 <Notes notes={plan.notes} onOpen={(n) => show(n.card)} />
                 <View style={{ marginTop: spacing.md }}>
-                    <Button label={generating ? 'Generating…' : plan.drafts > 0 ? 'Generate a new draft' : 'Generate timetable'} onPress={() => void generate()} loading={generating} disabled={!ready} block />
+                    <Button label={generating ? 'Generating…' : plan.drafts > 0 ? 'Generate a new draft' : 'Generate draft'} onPress={() => void generate()} loading={generating} disabled={!ready} block />
                 </View>
             </View>
 
@@ -607,7 +625,7 @@ export function TimetableWizard() {
                 <View style={styles.explain}>
                     <Text style={styles.blockTitle}>Lessons a week, checked against the Ministry (KICD)</Text>
                 </View>
-                <ClassFit
+                <ClassFit key={focus} focus={focus}
                     plan={plan}
                     onApplied={() => { setDayKey((k) => k + 1); void refresh(); }}
                     onEditLoads={(name) => { setLoadsFilter(name); setTimeout(() => scrollToView(loadsListRef.current), 120); }}
@@ -621,12 +639,18 @@ export function TimetableWizard() {
             <StudioCard viewRef={cardRef('teachers')} icon={Users} title="Teachers" summary={plan.teachers.length === 0 ? 'No teachers with loads yet' : `${plan.teachers.length} teachers${away ? ` · ${away} time${away === 1 ? '' : 's'} away` : ''}`} state={stateOf('teachers')} open={open === 'teachers'} onToggle={() => toggle('teachers')}>
                 <TeachersPanel plan={plan} config={config} onChange={() => void refresh()} />
             </StudioCard>
+            <Button variant="secondary" label={extras ? 'Hide rules and rooms' : 'Rules and rooms · Optional'} onPress={() => {
+                if (extras && (open === 'rules' || open === 'rooms')) setOpen(null);
+                setExtras(!extras);
+            }} />
+            {(extras || open === 'rules' || open === 'rooms') && <>
             <StudioCard viewRef={cardRef('rules')} icon={ListChecks} title="Rules" summary={rulesSummary(config)} state={stateOf('rules')} open={open === 'rules'} onToggle={() => toggle('rules')}>
                 <TimetableRules plan={plan} config={config} onChange={() => void refresh()} />
             </StudioCard>
             <StudioCard viewRef={cardRef('rooms')} icon={FlaskConical} title="Labs & rooms" summary={plan.rooms > 0 ? `${plan.rooms} room${plan.rooms === 1 ? '' : 's'}` : 'Optional — skip if lessons stay in class'} state={stateOf('rooms')} open={open === 'rooms'} onToggle={() => toggle('rooms')}>
                 <Rooms />
             </StudioCard>
+            </>}
             <StudioCard viewRef={cardRef('drafts')} icon={Layers} title="Generate & publish" summary={plan.published ? `Live: ${plan.published}` : plan.drafts > 0 ? `${plan.drafts} draft${plan.drafts === 1 ? '' : 's'} to check` : 'Generate your first draft above'} state={stateOf('drafts')} open={open === 'drafts'} onToggle={() => toggle('drafts')}>
                 <TimetableBuilder key={builderKey} plan={plan} onChanged={() => void refresh()} />
             </StudioCard>

@@ -1,11 +1,11 @@
 "use client";
 
-import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
-import { useUser, useAuth as useClerkAuth, useSession } from '@clerk/nextjs';
+import React, { createContext, useContext, useState, useMemo, useEffect } from 'react';
+import { useUser, useAuth as useClerkAuth, useClerk } from '@clerk/nextjs';
 import type { UserRole } from '@/types';
 import { resolveActiveRole } from '@/lib/roles';
 import { BILLING_OWNER_EMAIL } from '@/lib/school-billing';
-import { installPreviewFetch } from '@/lib/preview/preview-fetch';
+import { installPreviewFetch, uninstallPreviewFetch } from '@/lib/preview/preview-fetch';
 import { DEMO_SCHOOL_NAME } from '@/lib/preview/demo-school';
 import {
     DEFAULT_ACCESS, PREVIEW_ACCESS, accessChecks, parseClientAccess,
@@ -78,9 +78,32 @@ async function fetchRoles(): Promise<{ roles: UserRole[]; baseRole: UserRole | n
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-    const { user: clerkUser, isLoaded: isUserLoaded } = useUser();
-    const clerkAuth = useClerkAuth();
-    const { session } = useSession();
+    const { userId, sessionId, isLoaded } = useClerkAuth();
+    const { user, isLoaded: userLoaded } = useUser();
+    const [attempt, setAttempt] = useState(0);
+    const signedOut = isLoaded && userLoaded && !userId && !user;
+    useEffect(() => {
+        if (signedOut) window.location.replace('/login?redirect_url=' + encodeURIComponent(window.location.pathname + window.location.search));
+    }, [signedOut]);
+
+    if (!isLoaded || !userLoaded || !userId || user?.id !== userId) {
+        return <p role="status" className="p-6 text-sm text-muted-foreground">Checking your session…</p>;
+    }
+
+    // A session change discards the previous account, its permissions and its preview.
+    return <AccountSession key={JSON.stringify([userId, sessionId, attempt])} userId={userId} retry={() => setAttempt(n => n + 1)}>
+        {children}
+    </AccountSession>;
+}
+
+function AccountSession({ children, userId, retry }: { children: React.ReactNode; userId: string; retry: () => void }) {
+    const { user: clerkUser } = useUser();
+    const clerk = useClerk();
+    const email = clerkUser?.primaryEmailAddress?.emailAddress ?? clerkUser?.emailAddresses[0]?.emailAddress ?? '';
+    const imageUrl = clerkUser?.hasImage ? clerkUser.imageUrl : null;
+    const firstName = clerkUser?.firstName ?? '';
+    const lastName = clerkUser?.lastName ?? '';
+    const [failure, setFailure] = useState('');
 
     const [profile, setProfile] = useState<UserProfile | null>(null);
     const [schoolName, setSchoolName] = useState<string | null>(null);
@@ -94,143 +117,74 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [studentRecordMissing, setStudentRecordMissing] = useState(false);
     const [access, setAccess] = useState<ClientAccess>(DEFAULT_ACCESS);
 
-    const { userId } = clerkAuth;
-
     useEffect(() => {
-        if (!isUserLoaded) return;
-        if (!userId) {
-            setProfile(null);
-            setIsProfileLoading(false);
-            return;
-        }
-
-        const clerkEmail = clerkUser?.emailAddresses?.[0]?.emailAddress || '';
-        const clerkFirstName = clerkUser?.firstName || '';
-        const clerkLastName = clerkUser?.lastName || '';
-        // hasImage is false when Clerk would only show its auto-generated
-        // placeholder, so only trust imageUrl when a real photo (uploaded or
-        // copied from an OAuth provider like Google) is set.
-        const clerkImageUrl = clerkUser?.hasImage ? clerkUser.imageUrl : null;
-        const metadata = (clerkUser?.publicMetadata ?? {}) as { role?: UserRole; active_role?: unknown; school_id?: string; schoolId?: string };
-        // Base role from Clerk metadata (synced from DB)
-        const clerkBaseRole: UserRole = metadata.role || 'STUDENT';
-        // Active role from Clerk metadata (set by role switching)
-        const clerkActiveRole = resolveActiveRole(clerkBaseRole, metadata.active_role);
-        // Effective role: active_role overrides base role when switching
-        const effectiveRole = clerkActiveRole || clerkBaseRole;
-
-        const fallback: UserProfile = {
-            id: userId,
-            first_name: clerkFirstName,
-            last_name: clerkLastName,
-            email: clerkEmail,
-            role: effectiveRole,
-            is_active: true,
-            school_id: metadata.school_id || metadata.schoolId || null,
-            imageUrl: clerkImageUrl,
-        };
-
-        setProfile(fallback);
-        setBaseRole(clerkBaseRole);
-
-        fetch('/api/auth/me')
-            .then(async res => {
-                if (!res.ok) {
-                    const body = await res.json().catch(() => null) as { code?: string } | null;
-                    // A deactivated account must not keep using the app on the
-                    // role cached in its Clerk metadata: sign it out.
-                    if (body?.code === 'ACCOUNT_DEACTIVATED') {
-                        await clerkAuth.signOut();
-                        window.location.replace('/login?deactivated=1');
-                    }
-                    throw new Error(`HTTP ${res.status}`);
-                }
-                return res.json();
-            })
-            .then(data => {
-                if (data.error) return;
-                const u = data.profile || data.user;
-                // A requester whose school awaits approval explores on demo
-                // data. The fetch patch goes in before any page renders, so
-                // no page ever asks the real API for data it would refuse.
-                const inPreview = clerkUser?.primaryEmailAddress?.emailAddress.trim().toLowerCase() !== BILLING_OWNER_EMAIL
-                    && u?.role === 'PENDING' && data.schoolApprovalStatus === 'PENDING_APPROVAL';
-                if (inPreview) {
-                    installPreviewFetch();
-                    setPreview(true);
-                    setAccess(PREVIEW_ACCESS);
-                    setPendingSchoolName(data.schoolName ?? null);
-                    setProfile({
-                        id: u.id || userId,
-                        first_name: u.first_name || clerkFirstName,
-                        last_name: u.last_name || clerkLastName,
-                        email: u.email || clerkEmail,
-                        role: 'ADMIN',
-                        is_active: true,
-                        school_id: u.school_id || null,
-                        job_title: null,
-                        imageUrl: clerkImageUrl,
-                    });
-                    setBaseRole('ADMIN');
-                    setSchoolName(DEMO_SCHOOL_NAME);
-                    setSchoolOnboardingCompleted(true);
-                    return;
-                }
-                if (u) {
-                    // The DB role is the base role; effective role may differ if active_role is set
-                    const dbBaseRole: UserRole = u.role || clerkBaseRole;
-                    // The server has already validated the switch against the
-                    // DB role and the class assignment; trust only its answer.
-                    const activeRole = resolveActiveRole(dbBaseRole, data.activeRole);
-                    const effective = activeRole || dbBaseRole;
-
-                    setProfile({
-                        id: u.id || userId,
-                        first_name: u.first_name || clerkFirstName,
-                        last_name: u.last_name || clerkLastName,
-                        email: u.email || clerkEmail,
-                        role: effective,
-                        is_active: u.is_active ?? true,
-                        school_id: u.school_id || null,
-                        job_title: u.job_title ?? null,
-                        imageUrl: clerkImageUrl,
-                    });
-                    setBaseRole(dbBaseRole);
-                }
-                setAccess(parseClientAccess(data.access));
-                setStudentRecordMissing(data.studentRecordMissing === true);
-                if (data.schoolName) setSchoolName(data.schoolName);
-                if (data.schoolOnboardingCompleted !== undefined) setSchoolOnboardingCompleted(data.schoolOnboardingCompleted);
-            })
-            .catch(() => {})
-            .finally(() => {
-                setIsProfileLoading(false);
+        const controller = new AbortController();
+        const { signal } = controller;
+        let installedPreview = false;
+        const load = async () => {
+            const res = await fetch('/api/auth/me', { signal, cache: 'no-store' });
+            const data = await res.json().catch(() => null);
+            if (signal.aborted) return;
+            if (data?.code === 'ACCOUNT_DEACTIVATED') {
+                setFailure('This account has been deactivated. Contact your school administrator.');
+                await clerk.signOut({ redirectUrl: '/login?deactivated=1' });
+                return;
+            }
+            const u = data?.profile ?? data?.user;
+            // Never guess a student's or an administrator's role from a stale session.
+            if (!res.ok || !u?.role || u.id !== userId || u.is_active === false) {
+                setFailure(res.status === 401 ? 'Your session has expired. Sign in again.' : 'Could not load your school account. Check your connection and retry.');
+                return;
+            }
+            const inPreview = email.trim().toLowerCase() !== BILLING_OWNER_EMAIL
+                && u.role === 'PENDING' && data.schoolApprovalStatus === 'PENDING_APPROVAL';
+            if (inPreview) {
+                installPreviewFetch();
+                installedPreview = true;
+            }
+            const base: UserRole = inPreview ? 'ADMIN' : u.role;
+            setProfile({
+                id: userId, first_name: u.first_name || firstName, last_name: u.last_name || lastName,
+                email: u.email || email, role: resolveActiveRole(base, data.activeRole) || base,
+                is_active: true, school_id: u.school_id || null, job_title: u.job_title ?? null, imageUrl,
             });
-    }, [isUserLoaded, userId, clerkUser?.primaryEmailAddress?.emailAddress, clerkUser?.emailAddresses, clerkUser?.firstName, clerkUser?.lastName, clerkUser?.hasImage, clerkUser?.imageUrl]);
-
-    useEffect(() => {
-        fetchRoles().then(({ roles, baseRole: br }) => {
-            setAvailableRoles(roles);
-            if (br) setBaseRole(br);
+            setBaseRole(base);
+            setPreview(inPreview);
+            setAccess(inPreview ? PREVIEW_ACCESS : parseClientAccess(data.access));
+            setPendingSchoolName(inPreview ? data.schoolName ?? null : null);
+            setSchoolName(inPreview ? DEMO_SCHOOL_NAME : data.schoolName ?? null);
+            setSchoolOnboardingCompleted(inPreview || (data.schoolOnboardingCompleted ?? null));
+            setStudentRecordMissing(!inPreview && data.studentRecordMissing === true);
+            setIsProfileLoading(false);
+            // Wait for first-login provisioning before requesting role switches.
+            if (!inPreview) {
+                const { roles } = await fetchRoles();
+                if (!signal.aborted) setAvailableRoles(roles);
+            }
+        };
+        void load().catch(() => {
+            if (!signal.aborted) setFailure(previous => previous || 'Could not load your account. Check your connection and retry.');
         });
-    }, []);
+        return () => {
+            controller.abort();
+            if (installedPreview) uninstallPreviewFetch();
+        };
+    }, [userId, email, firstName, lastName, imageUrl, clerk]);
 
     const checks = useMemo(() => accessChecks(access), [access]);
 
     const value = useMemo<AuthContextType>(() => ({
         access,
         ...checks,
-        user: userId && clerkUser
-            ? { id: userId, email: clerkUser.emailAddresses?.[0]?.emailAddress || '' }
-            : null,
+        user: { id: userId, email },
         profile,
         role: (process.env.NODE_ENV !== 'production' && devRoleOverride) || profile?.role || null,
         baseRole,
         availableRoles,
         schoolName,
         schoolOnboardingCompleted,
-        loading: !isUserLoaded || (!!userId && isProfileLoading),
-        signOut: () => clerkAuth.signOut(),
+        loading: isProfileLoading,
+        signOut: () => clerk.signOut(),
         switchRole: async (role: UserRole) => {
             if (!userId) return;
             const res = await fetch('/api/auth/switch-role', {
@@ -245,8 +199,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         preview,
         pendingSchoolName,
         studentRecordMissing,
-    }), [access, checks, preview, pendingSchoolName, studentRecordMissing, userId, clerkUser, profile, baseRole, devRoleOverride, isUserLoaded, clerkAuth.sessionId, isProfileLoading, schoolName, schoolOnboardingCompleted, availableRoles]);
+    }), [access, checks, preview, pendingSchoolName, studentRecordMissing, userId, email, profile, baseRole, devRoleOverride, clerk, isProfileLoading, schoolName, schoolOnboardingCompleted, availableRoles]);
 
+    if (failure) return <main className="mx-auto max-w-md space-y-4 p-6">
+        <p role="alert">{failure}</p>
+        <div className="flex gap-2">
+            <button className="btn-primary" onClick={retry}>Retry</button>
+            <button className="btn-secondary" onClick={() => void clerk.signOut({ redirectUrl: '/login' })}>Sign out</button>
+        </div>
+    </main>;
+    if (isProfileLoading) return <p role="status" className="p-6 text-sm text-muted-foreground">Loading your account…</p>;
     return (
         <AuthContext.Provider value={value}>
             {children}

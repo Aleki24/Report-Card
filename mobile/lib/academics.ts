@@ -5,7 +5,7 @@
  * ManualEntryGrid). Kept small and pure so both role trees can share them.
  */
 
-import type { ExamPaperScheme, GradingScale, GradingSystem, Term } from './types';
+import type { ExamPaperScheme, GradingScale, GradingSystem } from './types';
 
 interface ExamTypeMeta {
     name: string;
@@ -45,28 +45,8 @@ export function sortExamTypes(codes: Iterable<string>): string[] {
     return [...new Set(codes)].sort((a, b) => (EXAM_TYPES[a]?.order ?? 99) - (EXAM_TYPES[b]?.order ?? 99) || a.localeCompare(b));
 }
 
-/** Kenyan calendar: Jan–Apr = Term 1, May–Jul = Term 2, Aug–Dec = Term 3. */
-export function currentTermNumber(date: Date = new Date()): number {
-    const month = date.getMonth();
-    if (month <= 3) return 1;
-    if (month <= 6) return 2;
-    return 3;
-}
-
-/** Same resolution order as the web's findActiveTermId: name, dates, flag, first. */
-export function findActiveTermId(terms: readonly Term[], date: Date = new Date()): string | null {
-    if (terms.length === 0) return null;
-    const n = currentTermNumber(date);
-    const byName = terms.find((t) => {
-        const lower = t.name.toLowerCase().trim();
-        return lower === `term ${n}` || lower === `term${n}` || lower.includes(`term ${n}`) || lower === `${n}`;
-    });
-    if (byName) return byName.id;
-    const now = date.getTime();
-    const byDate = terms.find((t) => t.start_date && t.end_date && now >= new Date(t.start_date).getTime() && now <= new Date(t.end_date).getTime());
-    if (byDate) return byDate.id;
-    return terms.find((t) => t.is_current)?.id ?? terms[0].id;
-}
+// Use the school's actual dates and current flag before matching a term by name.
+export { getCurrentTermNumber as currentTermNumber, findActiveTermId } from '@shared/term-calendar';
 
 /**
  * The scales a subject's marks are graded on: the subject's own grading

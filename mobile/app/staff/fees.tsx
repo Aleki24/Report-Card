@@ -22,7 +22,7 @@ import { Collections } from '@/components/fees/Collections';
 import { DayBook } from '@/components/fees/DayBook';
 import { FeesOverview, type OwingFocus } from '@/components/fees/FeesOverview';
 import type { FeePaymentStatus, FeeStatus, StaffFeeRecord, StudentListItem } from '@/lib/types';
-import { totalOwed } from '@shared/fees';
+import { feeAmount, feeSummary } from '@shared/fees';
 
 const STATUS_META: Record<FeeStatus, { label: string; variant: 'success' | 'warning' | 'info' }> = {
     PENDING: { label: 'Pending', variant: 'warning' },
@@ -31,7 +31,7 @@ const STATUS_META: Record<FeeStatus, { label: string; variant: 'success' | 'warn
     OVERPAID: { label: 'Overpaid', variant: 'info' },
 };
 
-const TABS = ['overview', 'balances', 'payments', 'owing', 'collections', 'unmatched', 'daybook'] as const;
+const TABS = ['balances', 'payments', 'owing', 'tools', 'overview', 'collections', 'unmatched', 'daybook'] as const;
 type Tab = (typeof TABS)[number];
 
 interface LedgerPayment {
@@ -62,18 +62,22 @@ export default function StaffFeesScreen() {
 function FeesContent() {
     const { can } = useCurrentUser();
     const finance = can('fees.view');
-    // Finance staff open on the health check; a class teacher on their class's balances.
-    const [picked, setTab] = useTabParam<Tab>(TABS, finance ? 'overview' : 'balances');
-    const tabs = [
-        ...(finance ? [{ value: 'overview' as const, label: 'Overview' }] : []),
-        { value: 'balances' as const, label: 'Balances' },
-        { value: 'payments' as const, label: 'Payments' },
-        // Matching Paybill money is fees.collect work: the bursar or accountant, not only an admin.
-        ...(finance ? [{ value: 'owing' as const, label: 'Who owes' }, { value: 'collections' as const, label: 'Collections' }] : []),
-        ...(can('fees.collect') ? [{ value: 'unmatched' as const, label: 'Unmatched' }] : []),
-        ...(finance ? [{ value: 'daybook' as const, label: 'Day book' }] : []),
+    const [picked, setTab] = useTabParam<Tab>(TABS, 'balances');
+    const tools: { value: Tab; label: string }[] = [
+        ...(can('fees.collect') ? [{ value: 'unmatched' as const, label: 'Match Paybill payments' }] : []),
+        ...(finance ? [
+            { value: 'daybook' as const, label: 'Close the day' },
+            { value: 'collections' as const, label: 'Collections report' },
+            { value: 'overview' as const, label: 'Term overview' },
+        ] : []),
     ];
-    const tab: Tab = tabs.some((t) => t.value === picked) ? picked : 'balances';
+    const tabs: { value: Tab; label: string }[] = [
+        { value: 'balances', label: 'Balances' },
+        ...(finance ? [{ value: 'payments' as const, label: 'Receipts' }, { value: 'owing' as const, label: 'Who owes' }] : []),
+        ...(tools.length ? [{ value: 'tools' as const, label: 'More' }] : []),
+    ];
+    const tab: Tab = [...tabs, ...tools].some(t => t.value === picked) ? picked : 'balances';
+    const tool = tools.find(t => t.value === tab);
     // An overview fix opens Who owes on the families it is about.
     const [owingFocus, setOwingFocus] = useState<OwingFocus | undefined>(undefined);
     const choose = (next: Tab, focus?: OwingFocus) => {
@@ -83,8 +87,11 @@ function FeesContent() {
     return (
         <Screen>
             <ScreenHeader title="Fees" />
-            <ScrollTabs tabs={tabs} value={tab} onChange={(next) => choose(next)} />
-            {tab === 'overview' ? <FeesOverview onGo={choose} />
+            {tabs.length > 1 && <ScrollTabs tabs={tabs} value={tool ? 'tools' : tab} onChange={next => choose(next)} />}
+            {tool && <Button label="Back to all tools" variant="ghost" onPress={() => choose('tools')} />}
+            {tab === 'tools' ? <View style={{ gap: spacing.sm }}>
+                {tools.map(t => <Button key={t.value} variant="secondary" label={t.label} onPress={() => choose(t.value)} block />)}
+            </View> : tab === 'overview' ? <FeesOverview onGo={choose} />
                 : tab === 'balances' ? <Balances />
                 : tab === 'payments' ? <Payments />
                 : tab === 'owing' ? <WhoOwes key={owingFocus ?? 'all'} initialFocus={owingFocus} />
@@ -97,21 +104,28 @@ function FeesContent() {
 
 // ── Balances ───────────────────────────────────────────────
 
+function termLabel(t: { name: string; start_date?: string | null }) {
+    const year = t.start_date?.slice(0, 4);
+    return year && !t.name.includes(year) ? t.name + ' · ' + year : t.name;
+}
+
 function Balances() {
     const download = useDownload();
     const { colors } = useTheme();
     const api = useApi();
     // Billing is fees.manage; an accountant records payments only.
     const { can } = useCurrentUser();
-    const { terms, activeTermId } = useTerms();
-    const [termId, setTermId] = useState<string>('');
+    const { terms, activeTermId, loading: termLoading, error: termError, refresh: retryTerms } = useTerms();
+    const [chosenTerm, setChosenTerm] = useState<string | null>(null);
+    const termId = chosenTerm ?? activeTermId ?? '';
     const [status, setStatus] = useState<'all' | 'owing' | 'overdue' | 'paid'>('all');
     const [search, setSearch] = useState('');
     const [open, setOpen] = useState<string | null>(null);
     const [billing, setBilling] = useState(false);
     const [exporting, setExporting] = useState(false);
     const [message, setMessage] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
-    const { data, loading, error, refresh } = useApiQuery<StaffFeeRecord[]>(withQuery('/api/school/fees', { term_id: termId }));
+    const path = termLoading || termError ? null : withQuery('/api/school/fees', { term_id: termId });
+    const { data, loading, error, refresh } = useApiQuery<StaffFeeRecord[]>(path, { private: true });
 
     const fees = data ?? [];
     const filtered = useMemo(() => {
@@ -124,10 +138,9 @@ function Balances() {
         });
     }, [fees, search, status]);
 
-    const billed = fees.reduce((s, f) => s + f.totalFee, 0);
-    const paid = fees.reduce((s, f) => s + f.paidAmount, 0);
-    const outstanding = totalOwed(fees);
-    const overdue = fees.filter((f) => isOverdue(f.dueDate, f.balance)).length;
+    const totals = feeSummary(fees);
+    if (termError) return <ErrorBanner message={termError} onRetry={retryTerms} />;
+    if (termLoading) return <LoadingView />;
 
     const exportXlsx = async () => {
         setExporting(true);
@@ -145,22 +158,27 @@ function Balances() {
             {error ? <ErrorBanner message={error} onRetry={refresh} /> : null}
             {message ? <Notice tone={message.tone} message={message.text} onDismiss={() => setMessage(null)} /> : null}
 
-            <ChipSelect label="Term" options={[{ value: '', label: 'All terms' }, ...terms.map((t) => ({ value: t.id, label: t.name }))]} value={termId} onChange={setTermId} />
-            <StatGrid>
-                <StatTile label="Billed" value={formatCurrency(billed)} />
-                <StatTile label="Collected" value={formatCurrency(paid)} tone={colors.success} sub={billed > 0 ? `${Math.round((paid / billed) * 100)}% of billed` : undefined} />
-                <StatTile label="Outstanding" value={formatCurrency(outstanding)} tone={outstanding > 0 ? colors.danger : undefined} />
-                <StatTile label="Overdue" value={overdue} tone={overdue > 0 ? colors.danger : undefined} />
-            </StatGrid>
+            <ChipSelect label="Term" layout="picker" options={[{ value: '', label: 'All terms' }, ...terms.map(t => ({ value: t.id, label: termLabel(t) }))]} value={termId}
+                onChange={id => { setChosenTerm(id); setOpen(null); setBilling(false); }} />
+            {!loading && !error && fees.length > 0 && !billing ? <>
+                <StatGrid>
+                    <StatTile label="Billed" value={formatCurrency(totals.billed)} />
+                    <StatTile label="Received" value={formatCurrency(totals.received)} tone={colors.success} sub={totals.coverage !== null ? totals.coverage + '% of bills covered' : undefined} />
+                    <StatTile label="Still owed" value={formatCurrency(totals.owed)} tone={totals.owed > 0 ? colors.danger : undefined} />
+                    <StatTile label="Overdue" value={formatCurrency(totals.overdue)} sub={pluralize(totals.late, 'bill')} />
+                </StatGrid>
+                {totals.credit > 0 && <Text style={{ color: colors.muted, marginBottom: spacing.sm }}>{formatCurrency(totals.credit)} held as credit on individual bills</Text>}
+            </> : null}
 
             {billing ? (
                 <BillForm
                     defaultTermId={termId || activeTermId}
                     onCancel={() => setBilling(false)}
-                    onDone={(text) => {
+                    onDone={(text, billedTerm) => {
+                        setChosenTerm(billedTerm);
                         setBilling(false);
                         setMessage({ tone: 'success', text });
-                        refresh();
+                        if (termId === billedTerm) refresh();
                     }}
                 />
             ) : (
@@ -170,7 +188,9 @@ function Balances() {
                 </ButtonRow>
             )}
 
+            {!billing && <>
             <View style={{ marginTop: spacing.md }}>
+                <Text style={{color: colors.muted, fontSize: 13, marginBottom: spacing.sm}}>{can('fees.collect') ? 'Tap a learner to record a payment or get a receipt.' : 'Tap a learner to see payment history.'}</Text>
                 <SearchField value={search} onChangeText={setSearch} placeholder="Search by student name or admission no." />
                 <ChipSelect
                     options={[
@@ -184,10 +204,10 @@ function Balances() {
                 />
             </View>
 
-            {loading ? (
+            {error ? null : loading ? (
                 <LoadingView />
             ) : filtered.length === 0 ? (
-                <EmptyState title="No fee records found" description={fees.length === 0 ? 'Bill learners to start tracking fees.' : undefined} />
+                <EmptyState title="No fee records found" description={fees.length === 0 ? (can('fees.manage') ? 'Bill one learner or a whole class for the term.' : 'Ask the bursar to bill the learner first.') : 'Clear your search or change the filters.'} />
             ) : (
                 <ListCard>
                     {filtered.map((f) => {
@@ -207,12 +227,13 @@ function Balances() {
                     })}
                 </ListCard>
             )}
+            </>}
         </View>
     );
 }
 
 /** Bill one learner, or everyone in a class at once (the web's batch mode). */
-function BillForm({ defaultTermId, onCancel, onDone }: { defaultTermId: string | null; onCancel: () => void; onDone: (message: string) => void }) {
+function BillForm({ defaultTermId, onCancel, onDone }: { defaultTermId: string | null; onCancel: () => void; onDone: (message: string, term: string) => void }) {
     const { colors } = useTheme();
     const api = useApi();
     const { terms } = useTerms();
@@ -231,31 +252,35 @@ function BillForm({ defaultTermId, onCancel, onDone }: { defaultTermId: string |
     // needs this term's bills to leave those learners alone.
     const termFees = useApiQuery<StaffFeeRecord[]>(termId ? withQuery('/api/school/fees', { term_id: termId }) : null);
 
-    const roster = (students.data ?? []).filter((s) => s.status === 'ACTIVE');
+    const roster = (students.data ?? []).filter(s => s.status === 'ACTIVE');
+    const billed = new Set((termFees.data ?? []).map(f => f.studentId));
+    const targets = roster.filter(s => !billed.has(s.id));
+    const preview = feeAmount(amount);
 
     const submit = async () => {
-        const total = parseFloat(amount);
+        const total = feeAmount(amount);
         if (!termId) return setError('Choose a term.');
-        if (!amount || Number.isNaN(total) || total <= 0) return setError('Enter an amount greater than 0.');
-        const details = { term_id: termId, total_fee: total, due_date: dueDate.trim() || null, notes: notes.trim() || null };
+        if (total === null || total <= 0) return setError('Enter an amount greater than 0.');
+        const details = { create_only: true, term_id: termId, total_fee: total, due_date: dueDate.trim() || null, notes: notes.trim() || null };
         setSaving(true);
         setError(null);
         try {
             if (mode === 'one') {
-                if (!studentId) throw new Error('Choose a learner.');
+                if (!studentId || !targets.some(s => s.id === studentId)) throw new Error('Choose a learner.');
                 await api.post('/api/school/fees', { ...details, student_id: studentId });
-                onDone('Fee record added.');
+                onDone('Fee record added.', termId);
             } else {
                 // Learners already billed this term are left alone rather than
                 // re-billed (which would replace their amount). Matched by id:
                 // many learners have no admission number. Without the term's
                 // records there is no telling who is billed, so stop.
                 if (!termFees.data) throw new Error('Could not load this term’s fee records. Try again.');
-                const billed = new Set(termFees.data.map((f) => f.studentId).filter(Boolean));
-                const targets = roster.filter((s) => !billed.has(s.id));
-                const results = await Promise.all(targets.map((s) => api.post('/api/school/fees', { ...details, student_id: s.id }).then(() => true).catch(() => false)));
-                const ok = results.filter(Boolean).length;
-                onDone(`Billed ${pluralize(ok, 'learner')}${roster.length - targets.length ? ` · ${roster.length - targets.length} already billed` : ''}${ok < targets.length ? ` · ${targets.length - ok} failed` : ''}.`);
+                let ok = 0;
+                for (let i = 0; i < targets.length; i += 4) {
+                    const results = await Promise.allSettled(targets.slice(i, i + 4).map(s => api.post('/api/school/fees', { ...details, student_id: s.id })));
+                    ok += results.filter(r => r.status === 'fulfilled').length;
+                }
+                onDone(`Billed ${pluralize(ok, 'learner')}${roster.length - targets.length ? ` · ${roster.length - targets.length} already billed` : ''}${ok < targets.length ? ` · ${targets.length - ok} failed` : ''}.`, termId);
             }
         } catch (err) {
             setError(errorMessage(err, 'Failed to bill'));
@@ -276,19 +301,24 @@ function BillForm({ defaultTermId, onCancel, onDone }: { defaultTermId: string |
                 onChange={setMode}
             />
             <FilterGrid>
-                <ChipSelect label="Term" options={terms.map((t) => ({ value: t.id, label: t.name }))} value={termId} onChange={setTermId} />
+                <ChipSelect label="Term" options={terms.map((t) => ({ value: t.id, label: termLabel(t) }))} value={termId} onChange={id => { setTermId(id); setStudentId(null); }} />
                 <ChipSelect label="Class" options={streams.map((s) => ({ value: s.id, label: s.full_name }))} value={streamId} onChange={(id) => { setStreamId(id); setStudentId(null); }} />
             </FilterGrid>
             {mode === 'one' && streamId ? (
-                <ChipSelect label="Learner" layout="picker" placeholder="Find the learner" options={roster.map((s) => ({ value: s.id, label: fullName(s.users), hint: s.admission_number ?? undefined }))} value={studentId} onChange={setStudentId} />
+                <ChipSelect label="Learner" layout="picker" placeholder="Find the learner" options={targets.map((s) => ({ value: s.id, label: fullName(s.users), hint: s.admission_number ?? undefined }))} value={studentId} onChange={setStudentId} />
             ) : null}
-            {mode === 'class' && streamId ? <Text style={{ fontSize: 12, color: colors.muted, marginBottom: spacing.sm }}>{pluralize(roster.length, 'active learner')} will be billed (anyone already billed this term is skipped).</Text> : null}
+            {students.error && <ErrorBanner message={students.error} onRetry={students.refresh} />}
+            {termFees.error && <ErrorBanner message={termFees.error} onRetry={termFees.refresh} />}
+            {termId && streamId && students.data && termFees.data && <Text style={{ fontSize: 13, color: colors.muted, marginBottom: spacing.sm }}>
+                {targets.length} unbilled · {roster.length - targets.length} already billed and skipped
+                {mode === 'class' && preview ? ' · Total ' + formatCurrency(preview * targets.length) : ''}
+            </Text>}
             <TextField label="Amount (KES)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
             <DateField label="Due date (optional)" optional value={dueDate} onChange={setDueDate} />
             <TextField label="Notes (optional)" value={notes} onChangeText={setNotes} />
             <ButtonRow>
                 <Button variant="secondary" label="Cancel" onPress={onCancel} />
-                <Button label={mode === 'one' ? 'Add fee' : 'Bill class'} onPress={submit} loading={saving} disabled={mode === 'class' && termFees.loading} />
+                <Button label={mode === 'one' ? 'Add fee' : 'Bill class'} onPress={submit} loading={saving} disabled={!termId || !streamId || !!students.error || !!termFees.error || students.loading || termFees.loading || !targets.length || (mode === 'one' && !studentId)} />
             </ButtonRow>
         </Card>
     );

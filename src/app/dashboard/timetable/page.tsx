@@ -17,13 +17,12 @@ export default function TimetablePage() {
             module="timetable"
             title="Timetable"
             eyebrow="Academics"
-            description="Generate a clash-free timetable from teaching loads, publish it to everyone, and arrange cover when teachers are away."
+            description={manager ? 'View lessons, plan a new timetable or arrange cover.' : 'Check lessons by day or week.'}
             icon={FEATURE_ICONS.timetable}
             hue="teal"
             tabs={[
-                // In working order for whoever builds it: set up, then the timetable, then cover.
-                { id: 'build', label: 'Set up & generate', shortLabel: 'Set up', icon: Layers, hue: 'violet', visible: manager, render: () => <TimetableWizard /> },
-                { id: 'view', label: 'Timetable', icon: CalendarClock, hue: 'teal', render: () => <TimetableViewer canBrowse={role !== 'STUDENT'} /> },
+                { id: 'view', label: 'Lessons', icon: CalendarClock, hue: 'teal', render: () => <TimetableViewer canManage={manager} canBrowse={role !== 'STUDENT'} /> },
+                { id: 'build', label: 'Set up & publish', shortLabel: 'Set up', icon: Layers, hue: 'violet', visible: manager, render: () => <TimetableWizard /> },
                 { id: 'cover', label: 'Lesson cover', shortLabel: 'Cover', icon: UserCheck, hue: 'rose', visible: manager, render: () => <CoverPanel /> },
             ]}
         />

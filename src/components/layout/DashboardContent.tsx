@@ -65,7 +65,7 @@ export default function DashboardContent({ children }: { children: React.ReactNo
         }
     }, [isLoaded, ownerCandidate, loading, needsSchoolSetup, isForbiddenPath, onboarding, role, router, ownerPage, openOwner]);
 
-    if (!isLoaded || openOwner || (ownerCandidate && !ownerPage && loading)) return <ContentSkeleton />;
+    if (!isLoaded || openOwner || (!ownerPage && (loading || (needsSchoolSetup && !onboarding)))) return <ContentSkeleton />;
 
     if (ownerPage) {
         return <div key={user?.id} className="min-h-screen bg-background font-sans text-foreground [&_main_button]:min-h-10">

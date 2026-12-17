@@ -17,7 +17,7 @@ import { ROOM_DEFAULTS, ROOM_FIELDS, newDraftName, withBreaksFixed, type Room } 
 import { rulesSummary } from '@/lib/timetable/rules';
 import { daySummary, firstCard, loadsSummary, type Blocker, type StudioCard as StepId, type TimetablePlan } from '@/lib/timetable/readiness';
 import { cn } from '@/lib/utils';
-import { STEP_TONES } from '@/components/ui/tones';
+import { LoadError } from '@/components/ui/LoadError';
 
 function Rooms() {
     return (
@@ -60,6 +60,7 @@ const STEPS: readonly StepDef[] = [
 function Readiness({ plan, generating, fixing, onGenerate, onOpen, onSetBreaks }: {
     plan: TimetablePlan; generating: boolean; fixing: boolean; onGenerate: () => void; onOpen: (b: Blocker) => void; onSetBreaks: () => void;
 }) {
+    const [expanded, setExpanded] = useState(false);
     const ready = plan.blockers.length === 0;
     return (
         <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
@@ -75,13 +76,13 @@ function Readiness({ plan, generating, fixing, onGenerate, onOpen, onSetBreaks }
                     <h2 className="mt-1 text-lg font-bold tracking-tight">
                         {ready ? 'Ready to generate' : plan.blockers.length === 1 ? 'One thing to fix first' : `${plan.blockers.length} things to fix first`}
                     </h2>
-                    {!ready && <p className="text-sm text-muted-foreground">Each one opens the step where it is fixed.</p>}
+                    {!ready && <p className="text-sm text-muted-foreground">Start with the first issue. You can review the others below.</p>}
                 </div>
-                <Button onClick={onGenerate} disabled={!ready || generating} className="h-11 sm:min-w-48"><Sparkles />{generating ? 'Generating…' : plan.drafts > 0 ? 'Generate a new draft' : 'Generate timetable'}</Button>
+                <Button onClick={onGenerate} disabled={!ready || generating} className="h-11 sm:min-w-48"><Sparkles />{generating ? 'Generating…' : plan.drafts > 0 ? 'Generate a new draft' : 'Generate draft'}</Button>
             </div>
             {plan.blockers.length > 0 && (
                 <ul className="mt-3 flex flex-col gap-2">
-                    {plan.blockers.map((b, i) => (
+                    {plan.blockers.slice(0, expanded ? undefined : 1).map((b, i) => (
                         <li key={i} className="flex flex-col gap-2 rounded-xl border border-border border-l-4 border-l-amber-500 p-3 text-sm sm:flex-row sm:items-center">
                             <span className="flex flex-1 items-start gap-2">
                                 <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
@@ -94,6 +95,9 @@ function Readiness({ plan, generating, fixing, onGenerate, onOpen, onSetBreaks }
                     ))}
                 </ul>
             )}
+            {plan.blockers.length > 1 && <button type="button" className="mt-2 min-h-10 text-sm font-semibold text-primary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+                {expanded ? 'Show first issue only' : 'Show all ' + plan.blockers.length + ' issues'}
+            </button>}
             {plan.notes.length > 0 && (
                 <details className="mt-3 rounded-xl bg-muted/60 px-3 py-2 text-sm">
                     <summary className="cursor-pointer font-medium">{plan.notes.length} {plan.notes.length === 1 ? 'tip' : 'tips'} worth a look</summary>
@@ -111,44 +115,22 @@ function Readiness({ plan, generating, fixing, onGenerate, onOpen, onSetBreaks }
     );
 }
 
-/** The numbered steps across the top: each with its state, the open one marked. */
+/** All six editors stay reachable without a horizontal strip of cards. */
 function StepNav({ current, stateOf, summaryOf, onSelect }: { current: StepId; stateOf: (id: StepId) => StepState; summaryOf: (id: StepId) => string; onSelect: (id: StepId) => void }) {
-    return (
-        <nav aria-label="Timetable steps" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
-            <ol className="grid min-w-[52rem] grid-cols-6 gap-2">
-                {STEPS.map((s, i) => {
-                    const state = stateOf(s.id);
-                    const tone = STEP_TONES[i % STEP_TONES.length];
-                    const open = current === s.id;
-                    return (
-                        <li key={s.id}>
-                            <button type="button" onClick={() => onSelect(s.id)} aria-current={open ? 'step' : undefined}
-                                className={cn('flex h-full w-full flex-col gap-1.5 rounded-2xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50', open ? 'border-primary/60 bg-primary/[0.06] shadow-sm' : 'border-border/70 bg-card hover:bg-muted/50')}>
-                                <span className="flex items-center gap-2">
-                                    <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold', state === 'done' ? tone.solid : state === 'attention' ? 'bg-amber-500 text-white' : tone.tile)}>
-                                        {state === 'done' ? <Check className="size-4" strokeWidth={3} /> : state === 'attention' ? <AlertTriangle className="size-3.5" /> : i + 1}
-                                    </span>
-                                    <span className="text-sm font-semibold leading-tight">{s.title}</span>
-                                </span>
-                                <span className="line-clamp-2 text-[11px] leading-snug text-muted-foreground">{summaryOf(s.id)}</span>
-                                <span className={cn('text-[10px] font-semibold tracking-wide uppercase', state === 'attention' ? 'text-amber-700 dark:text-amber-300' : state === 'done' ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}>{STATE_LABEL[state]}</span>
-                            </button>
-                        </li>
-                    );
-                })}
-            </ol>
-        </nav>
-    );
+    return <div className="flex flex-wrap items-center gap-3">
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold">
+            Jump to a step
+            <select className="input-field min-w-0 sm:max-w-sm" value={current} onChange={e => onSelect(e.target.value as StepId)}>
+                {STEPS.map((s, i) => <option key={s.id} value={s.id}>{i + 1}. {s.title} · {STATE_LABEL[stateOf(s.id)]}</option>)}
+            </select>
+        </label>
+        <span className="text-sm text-muted-foreground">{summaryOf(current)}</span>
+    </div>;
 }
 
-/**
- * The timetable studio, as five steps in the order a timetable is made: the
- * school day, subjects and hours (against the Ministry), teachers (and when
- * they can teach), rooms, then generate and publish. What blocks generating
- * is said up front with a button to the step that fixes it, and the studio
- * opens on the first step that needs attention.
- */
 export function TimetableWizard() {
+    const [loadError, setLoadError] = useState('');
+    const latest = React.useRef(0);
     const [plan, setPlan] = useState<TimetablePlan | null>(null);
     const [config, setConfig] = useState<TimetableConfig | null>(null);
     const [step, setStep] = useState<StepId | null>(null);
@@ -159,15 +141,18 @@ export function TimetableWizard() {
     const [fixing, setFixing] = useState(false);
 
     const refresh = useCallback(async () => {
+        const request = ++latest.current;
         try {
             const [next, cfg] = await Promise.all([
                 opsFetch<TimetablePlan>('/api/academics/timetable/plan'),
                 opsFetch<TimetableConfig>('/api/academics/timetable/config'),
             ]);
+            if (request !== latest.current) return;
+            setLoadError('');
             setPlan(next);
             setConfig(cfg);
             setStep(s => s ?? firstCard(next));
-        } catch (err) { toast.error(errorText(err)); }
+        } catch (err) { if (request === latest.current) setLoadError(errorText(err)); }
     }, []);
     useEffect(() => { void refresh(); }, [refresh]);
 
@@ -201,6 +186,7 @@ export function TimetableWizard() {
         finally { setGenerating(false); }
     };
 
+    if (loadError) return <LoadError title="Could not load the timetable setup" message={loadError} onRetry={() => void refresh()} />;
     if (!plan || !config || !step) return <div className="skeleton-bone h-96 rounded-2xl" />;
 
     const stateOf = (id: StepId): StepState => {
@@ -228,6 +214,7 @@ export function TimetableWizard() {
     return (
         <div className="flex flex-col gap-4">
             <Readiness plan={plan} generating={generating} fixing={fixing} onGenerate={() => void generate()} onOpen={b => show(b.card, b.streamId)} onSetBreaks={() => void setBreaks()} />
+            <button type="button" className="min-h-10 self-end text-sm font-semibold text-primary" onClick={() => void refresh()}>Refresh checks</button>
             <StepNav current={step} stateOf={stateOf} summaryOf={summaryOf} onSelect={id => show(id)} />
 
             <section id="studio-step" className="scroll-mt-24 rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
@@ -240,15 +227,16 @@ export function TimetableWizard() {
                     </div>
                 </header>
                 {step === 'day' && <DayStructureEditor key={dayKey} onSaved={() => void refresh()} />}
-                {step === 'loads' && <HoursStep plan={plan} focus={focus} onChange={() => { setDayKey(k => k + 1); void refresh(); }} />}
+                {step === 'loads' && <HoursStep key={focus} plan={plan} focus={focus} onChange={() => { setDayKey(k => k + 1); void refresh(); }} />}
                 {step === 'teachers' && <TeachersStep plan={plan} config={config} onChange={() => void refresh()} />}
                 {step === 'rules' && <RulesStep plan={plan} config={config} onChange={() => void refresh()} />}
                 {step === 'rooms' && <Rooms />}
                 {step === 'drafts' && <TimetableBuilder key={builderKey} plan={plan} onGenerated={() => void refresh()} />}
-                <footer className="mt-5 flex items-center justify-between gap-2 border-t border-border/60 pt-4">
+                <footer className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4">
                     {prev
                         ? <Button variant="ghost" onClick={() => show(prev.id)} aria-label={`Back: ${prev.title}`}><ArrowLeft /><span className="sm:hidden">Back</span><span className="hidden sm:inline">{prev.title}</span></Button>
                         : <span />}
+                    {step === 'teachers' && !plan.blockers.length && <Button onClick={() => show('drafts')}>Skip optional steps</Button>}
                     {next && <Button variant="outline" onClick={() => show(next.id)} className="min-w-0"><span className="truncate">Next: {next.title}</span><ArrowRight /></Button>}
                 </footer>
             </section>
