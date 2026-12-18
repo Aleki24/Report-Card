@@ -36,7 +36,7 @@ export default function SignInScreen() {
     const { created, email } = useLocalSearchParams<{ created?: string; email?: string }>();
     const { isLoaded, signIn } = useSignIn();
     const verification = useSignInCodeVerification();
-    const google = useGoogleSignIn();
+    const google = useGoogleSignIn(verification);
 
     const [identifier, setIdentifier] = useState(typeof email === 'string' ? email : '');
     const [password, setPassword] = useState('');
@@ -114,7 +114,7 @@ export default function SignInScreen() {
                     />
                     <AuthPrimaryButton label="Sign In" icon={LogIn} onPress={() => void handleSignIn()} loading={loading} disabled={!canSubmit || google.loading} />
                     <AuthDivider />
-                    <GoogleButton onPress={() => void google.start()} loading={google.loading} disabled={loading} />
+                    <GoogleButton onPress={() => { setError(null); void google.start(); }} loading={google.loading} disabled={loading} />
                 </AuthStack>
             )}
         </AuthShell>

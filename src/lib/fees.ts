@@ -253,3 +253,41 @@ export function mapFeePaymentRow(p: FeePaymentRow): FeePayment {
         createdAt: p.created_at,
     };
 }
+
+/** Only manually recorded methods. Pesapal confirms its own transactions. */
+export const BATCH_METHODS = ['CASH', 'MPESA', 'BANK', 'CHEQUE', 'OTHER'] as const;
+export type BatchMethod = typeof BATCH_METHODS[number];
+export interface BatchPaymentInput {
+    payNow: string;
+    method?: BatchMethod;
+    reference: string;
+}
+export type BatchPayment = { amount: number; method: BatchMethod; reference: string | null; notes: 'Batch entry' };
+
+/** Validate the complete sheet before posting any money. One code belongs to one receipt. */
+export function prepareBatchPayments(
+    rows: readonly (BatchPaymentInput & { id: string; name: string })[],
+    defaultMethod: BatchMethod
+): { error: string } | { payments: Map<string, BatchPayment>; total: number } {
+    const payments = new Map<string, BatchPayment>();
+    const seen = new Map<string, string>();
+    let cents = 0;
+    for (const row of rows) {
+        const amount = row.payNow.trim() === '' ? 0 : feeAmount(row.payNow);
+        const method = row.method ?? defaultMethod;
+        const reference = method === 'CASH' ? null : normalizeReference(row.reference);
+        if (amount === null || (!amount && reference)) return { error: row.name + ' — enter the amount received with up to two decimal places.' };
+        if (!amount) continue;
+        if (!BATCH_METHODS.includes(method)) return { error: row.name + ' — choose a payment method.' };
+        const issue = referenceProblem(method, reference);
+        if (issue) return { error: row.name + ' — ' + issue };
+        if (reference) {
+            const key = method + ':' + reference;
+            if (seen.has(key)) return { error: row.name + ' and ' + seen.get(key) + ' have the same reference. Enter it once. For siblings, share the saved receipt.' };
+            seen.set(key, row.name);
+        }
+        cents += Math.round(amount * 100);
+        payments.set(row.id, { amount, method, reference, notes: 'Batch entry' });
+    }
+    return { payments, total: cents / 100 };
+}

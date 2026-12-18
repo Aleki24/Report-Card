@@ -70,11 +70,27 @@ export async function fetchWithRetry(url: string, init?: RequestInit, attempts =
 export const TIMEOUT_ERROR_MESSAGE = 'Skulbase is taking too long to answer. Check your connection and try again.';
 const READ_TIMEOUT_MS = 30_000;
 
+// The network read timeout starts after Clerk supplies a token. Bound that
+// first step too, so the profile screen can offer Retry after an interrupted login.
+async function profileToken(pending: Promise<string | null>): Promise<string | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        return await Promise.race([pending, new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new ApiError(TIMEOUT_ERROR_MESSAGE, 0, NETWORK_ERROR_CODE)), READ_TIMEOUT_MS);
+        })]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function request<T>(path: string, token: string | null, init?: RequestInit): Promise<T> {
     // Reads give up after 30 seconds on a stalled connection. Writes do not:
     // giving up on one the server may still complete (a payment, a mark sheet)
     // would invite a second submission.
     const isRead = !init?.method || init.method.toUpperCase() === 'GET';
+    // A lost response can mean the receipt already exists, particularly for
+    // cash where the school has no transaction code to detect a replay.
+    const isPayment = init?.method === 'POST' && /^\/api\/school\/fees\/[^/]+\/payments$/.test(path);
     const controller = isRead ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), READ_TIMEOUT_MS) : null;
     let res: Response;
@@ -88,9 +104,10 @@ async function request<T>(path: string, token: string | null, init?: RequestInit
                 ...(token ? { Authorization: `Bearer ${token}` } : {}),
                 ...(init?.headers ?? {}),
             },
-        });
+        }, isPayment ? 1 : 3);
         json = await res.json().catch(() => ({}));
     } catch (err) {
+        if (isPayment) throw new ApiError('Payment status unknown. Check Receipts before entering it again.', 0, NETWORK_ERROR_CODE);
         if (controller?.signal.aborted) throw new ApiError(TIMEOUT_ERROR_MESSAGE, 0, NETWORK_ERROR_CODE);
         throw err;
     } finally {
@@ -247,7 +264,8 @@ export function useApi(): Api {
 
     return useMemo<Api>(() => {
         const send = async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
-            const token = await getTokenRef.current();
+            const pending = getTokenRef.current();
+            const token = await (path === '/api/auth/me' ? profileToken(pending) : pending);
             return request<T>(path, token, { method, body: body === undefined ? undefined : JSON.stringify(body) });
         };
         const pickFile = async (types: readonly string[]): Promise<PickedFile | null> => {

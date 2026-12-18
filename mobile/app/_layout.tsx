@@ -125,7 +125,7 @@ function RoleGate() {
         return (
             <UnsupportedAccountScreen
                 title="Student record not set up"
-                reason="Your account is not linked to a class yet. Ask your school admin to enrol you, then sign in again."
+                reason={`You signed in${user?.primaryEmailAddress ? ' as ' + user.primaryEmailAddress.emailAddress : ''}. This account is listed as a student without an enrolment. If you teach here, sign out and use the email on your staff record. Otherwise ask your school administrator to check your enrolment.`}
             />
         );
     }

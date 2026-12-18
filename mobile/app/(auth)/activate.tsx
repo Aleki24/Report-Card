@@ -8,6 +8,8 @@ import { ApiError, publicPost } from '@/lib/api';
 import { errorMessage } from '@/lib/format';
 import { roleLabel } from '@/lib/roles';
 import { fonts, radius, spacing, makeStyles, useTheme } from '@/lib/theme';
+import { VerificationCodeStep } from '@/components/auth/VerificationCodeStep';
+import { useSignInCodeVerification } from '@/lib/useSignInCodeVerification';
 import { useGoogleSignIn } from '@/lib/useGoogleSignIn';
 import { setPendingInviteCode } from '@/lib/pendingInvite';
 import {
@@ -55,7 +57,8 @@ export default function ActivateScreen() {
     const router = useRouter();
     const params = useLocalSearchParams<{ code?: string }>();
     const { isLoaded, signIn, setActive } = useSignIn();
-    const google = useGoogleSignIn();
+    const verification = useSignInCodeVerification();
+    const google = useGoogleSignIn(verification);
 
     const [stage, setStage] = useState<Stage>('code');
     const [code, setCode] = useState('');
@@ -116,6 +119,8 @@ export default function ActivateScreen() {
         // person in, and takes it then; it is dropped here only when no one was
         // signed in. Clearing it on success too threw it away before Onboarding,
         // which waits on /api/auth/me, could read it.
+        if (google.loading) return;
+        setError(null);
         setPendingInviteCode(code);
         void google.start().then(signedIn => { if (!signedIn) setPendingInviteCode(null); });
     };
@@ -169,6 +174,14 @@ export default function ActivateScreen() {
             // Fall back to signing in by hand.
         }
     };
+
+    if (verification.pending) return (
+        <AuthShell title="Verify your sign-in" subtitle="Enter the code to finish activating your account.">
+            <VerificationCodeStep pending={verification.pending} cooldown={verification.cooldown}
+                onVerify={verification.verifyCode} onResend={verification.resendCode}
+                onBack={() => { verification.reset(); setPendingInviteCode(null); }} />
+        </AuthShell>
+    );
 
     const firstName = invite?.name.split(' ')[0] || '';
     const title = stage === 'code' ? 'Activate your account'

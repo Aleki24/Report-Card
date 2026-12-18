@@ -1,6 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { isClerkAPIResponseError, useSSO } from '@clerk/clerk-expo';
 import * as AuthSession from 'expo-auth-session';
+import type { useSignInCodeVerification } from './useSignInCodeVerification';
 import { NETWORK_ERROR_MESSAGE } from './api';
 
 /**
@@ -32,28 +33,56 @@ export function clerkMessage(err: unknown, byCode: Readonly<Record<string, strin
     return networkMessage(err) ?? (err instanceof Error ? err.message : fallback);
 }
 
-/** "Continue with Google", shared by sign-in and sign-up: the same Clerk SSO flow the web uses. */
-export function useGoogleSignIn() {
+/** The browser may never return after Android suspends a custom tab. */
+async function bounded<T>(promise: Promise<T>, ms: number): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        return await Promise.race([promise, new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error('Google sign-in timed out. Check your connection and try again.')), ms);
+        })]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/** Keep the screen that started Google visible so it can handle verification and errors. */
+export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVerification>) {
     const { startSSOFlow } = useSSO();
+    const { continueSignIn } = verification;
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const running = useRef(false);
 
-    /** True once Google has signed the person in; false when they cancelled or it failed (shown as `error`). */
+    /** True for an activated session or an outstanding verification challenge. */
     const start = useCallback(async (): Promise<boolean> => {
+        if (running.current) return false;
+        running.current = true;
         setError(null);
         setLoading(true);
         try {
-            const { createdSessionId, setActive } = await startSSOFlow({ strategy: 'oauth_google', redirectUrl: SSO_REDIRECT_URL });
-            if (!createdSessionId || !setActive) return false;
-            await setActive({ session: createdSessionId });
-            return true;
+            const result = await bounded(startSSOFlow({ strategy: 'oauth_google', redirectUrl: SSO_REDIRECT_URL }), 120_000);
+            const { authSessionResult, createdSessionId, setActive, signIn } = result;
+            if (createdSessionId && setActive) {
+                await bounded(setActive({ session: createdSessionId }), 30_000);
+                return true;
+            }
+            if (authSessionResult?.type === 'success' && signIn) {
+                const outcome = await bounded(continueSignIn(signIn), 30_000);
+                if (outcome !== 'unsupported') return true;
+            }
+            if (authSessionResult?.type !== 'cancel' && authSessionResult?.type !== 'dismiss') {
+                setError(!authSessionResult ? 'Sign-in isn’t ready. Please try again.' :
+                    'Google returned without finishing sign-in. Try again or sign in on the web to complete verification.');
+            }
+            return false;
         } catch (err) {
             setError(describeAuthError(err, 'Google sign-in failed.'));
             return false;
         } finally {
+            running.current = false;
             setLoading(false);
         }
-    }, [startSSOFlow]);
+    }, [startSSOFlow, continueSignIn]);
 
     return { start, loading, error, clearError: () => setError(null) };
 }

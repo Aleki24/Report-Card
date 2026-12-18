@@ -18,6 +18,7 @@ import { RequireScreen } from '@/components/RequireScreen';
 import { FeeDetail, PAYMENT_STATUS_VARIANT } from '@/components/fees/FeeDetail';
 import { UnmatchedQueue } from '@/components/fees/UnmatchedQueue';
 import { WhoOwes } from '@/components/fees/WhoOwes';
+import { BatchPayments } from '@/components/fees/BatchPayments';
 import { Collections } from '@/components/fees/Collections';
 import { DayBook } from '@/components/fees/DayBook';
 import { FeesOverview, type OwingFocus } from '@/components/fees/FeesOverview';
@@ -31,7 +32,7 @@ const STATUS_META: Record<FeeStatus, { label: string; variant: 'success' | 'warn
     OVERPAID: { label: 'Overpaid', variant: 'info' },
 };
 
-const TABS = ['balances', 'payments', 'owing', 'tools', 'overview', 'collections', 'unmatched', 'daybook'] as const;
+const TABS = ['balances', 'payments', 'owing', 'tools', 'overview', 'collections', 'unmatched', 'daybook', 'batch'] as const;
 type Tab = (typeof TABS)[number];
 
 interface LedgerPayment {
@@ -64,7 +65,7 @@ function FeesContent() {
     const finance = can('fees.view');
     const [picked, setTab] = useTabParam<Tab>(TABS, 'balances');
     const tools: { value: Tab; label: string }[] = [
-        ...(can('fees.collect') ? [{ value: 'unmatched' as const, label: 'Match Paybill payments' }] : []),
+        ...(can('fees.collect') ? [{ value: 'batch' as const, label: 'Batch payments' }, { value: 'unmatched' as const, label: 'Match Paybill payments' }] : []),
         ...(finance ? [
             { value: 'daybook' as const, label: 'Close the day' },
             { value: 'collections' as const, label: 'Collections report' },
@@ -96,6 +97,7 @@ function FeesContent() {
                 : tab === 'payments' ? <Payments />
                 : tab === 'owing' ? <WhoOwes key={owingFocus ?? 'all'} initialFocus={owingFocus} />
                 : tab === 'collections' ? <Collections />
+                : tab === 'batch' ? <BatchPayments />
                 : tab === 'unmatched' ? <UnmatchedQueue />
                 : <DayBook />}
         </Screen>
