@@ -32,7 +32,8 @@ export async function GET() {
     if (!dbUser && user) {
       const { error: provisionErr } = await provisionUserFromClerk(supabase, {
         id: clerkAuth.userId,
-        email: user.emailAddresses?.[0]?.emailAddress || '',
+        email: user.primaryEmailAddress?.emailAddress || user.emailAddresses?.[0]?.emailAddress || '',
+        username: user.username,
         firstName: user.firstName || '',
         lastName: user.lastName || '',
         publicMetadata: user.publicMetadata ?? {},

@@ -8,6 +8,7 @@ import type { UserRole } from '@/types';
 export interface ClerkAccount {
     id: string;
     email: string;
+    username?: string | null;
     firstName: string;
     lastName: string;
     publicMetadata: Record<string, unknown>;
@@ -62,7 +63,7 @@ export async function provisionUserFromClerk(
         first_name: account.firstName,
         last_name: account.lastName,
         email: account.email,
-        username: account.email.trim().toLowerCase().split('@')[0] || account.id,
+        username: account.username?.trim().toLowerCase() || account.email.trim().toLowerCase().split('@')[0] || account.id,
         role,
         is_active: true,
         school_id: schoolId,

@@ -32,7 +32,8 @@ export function VerificationCodeStep({ pending, cooldown, onVerify, onResend, on
         setNotice(null);
         setBusy(true);
         try {
-            if (!(await onVerify(code))) setError('Verification could not be completed. Request a new code and try again.');
+            if (await onVerify(code)) { setCode(''); setNotice(null); }
+            else setError('Verification could not be completed. Request a new code and try again.');
         } catch (err) {
             setError(describeCodeError(err));
         } finally {
