@@ -229,12 +229,16 @@ export const adminManual: Manual = {
                     summary: 'The Users page lists everyone with an account. “Add user” creates an account for a teacher, learner, administrator or other staff member and gives you their invite code.',
                     figure: shot('users-add', 'The Add User form', 'Add user: choose the role. For a teacher, you can also make them a class teacher and list the subjects they teach.'),
                     steps: [
-                        { title: 'Add the person', body: 'On Users press “Add user”. Enter their first and last name and phone number. Use the sequence number only when two people have the same name.' },
+                        { title: 'Add the person', body: 'On Users press “Add user”. Enter their first and last name and phone number. People can share names. Skulbase picks a free username for each person.' },
                         { title: 'Choose the role', body: 'Teacher, Student, Other Staff (for example a bursar or secretary) or Admin.' },
                         { title: 'For a teacher', body: 'Optionally choose the class they are class teacher of, and add the grades and subjects they teach.' },
                         { title: 'Share their invite', body: 'Skulbase shows their username, invite code and an activation link. It tries to send the code by SMS; you can also press “Send on WhatsApp” or copy it.' },
                     ],
                     points: [
+                        'When someone leaves, open Users, check the email or phone and username, then choose Stop access and confirm. For an unused invitation choose Cancel invite. Earlier records stay with the original person.',
+                        'Give the replacement their own account. Assign the class to them, check subject assignments and update duties and the timetable. If the original person returns, review their permissions and choose Restore access.',
+                        'A person joining another school needs an invitation from that school. Use a separate login so records remain with each school.',
+                        'Admission numbers can repeat at other schools. Within your school check the learner register before reusing a number.',
                         'Open anyone on the Users page to see their full profile, edit their account, or reset it (which issues a new invite code, for example when someone forgets their password and has no email address).',
                         '“Print activation codes” prints codes for everyone who has not activated yet, for example to hand out to a class.',
                     ],

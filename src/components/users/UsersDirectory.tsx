@@ -1,6 +1,7 @@
 "use client";
 
 import React from 'react';
+import { accessAction } from '@/lib/account-access';
 import {
   AtSign, CalendarDays, Hash, KeyRound, LayoutGrid, List, Pencil, Phone, Search, SearchX, UserPlus, X,
   type LucideIcon,
@@ -73,7 +74,7 @@ function RowActions({ user, resetting, onEdit, onResetPassword, className }: Row
       <button type="button" onClick={() => onEdit(user)} className={buttonClass} title="Edit user" aria-label={`Edit ${name}`}>
         <Pencil className="size-4" aria-hidden="true" />
       </button>
-      <button type="button" onClick={() => onResetPassword(user)} disabled={resetting} className={buttonClass} title="Reset password" aria-label={`Reset password for ${name}`}>
+      <button type="button" onClick={() => onResetPassword(user)} disabled={resetting || (!user.is_active && user.id.startsWith('user_'))} className={buttonClass} title={user.is_active ? 'Reset password' : user.id.startsWith('user_') ? 'Restore access first' : 'New invite'} aria-label={`Reset password for ${name}`}>
         <KeyRound className={cn('size-4', resetting && 'animate-pulse')} aria-hidden="true" />
       </button>
     </div>
@@ -105,6 +106,7 @@ function UserCard({ user, resetting, onView, onEdit, onResetPassword }: ItemProp
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-semibold leading-tight group-hover:text-primary">{name}</h3>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">{describeUser(user)}</p>
+            {user.role !== 'STUDENT' && user.email && !user.email.endsWith('.local') && <p className="truncate text-xs text-muted-foreground">{user.email}</p>}
           <RoleBadge role={user.role} className="mt-2" />
         </div>
       </div>
@@ -150,6 +152,7 @@ function UserListRow({ user, resetting, onView, onEdit, onResetPassword }: ItemP
               {name}
             </button>
             <p className="truncate text-xs text-muted-foreground">{describeUser(user)}</p>
+            {user.role !== 'STUDENT' && user.email && !user.email.endsWith('.local') && <p className="truncate text-xs text-muted-foreground">{user.email}</p>}
           </div>
         </div>
       </td>
@@ -160,7 +163,7 @@ function UserListRow({ user, resetting, onView, onEdit, onResetPassword }: ItemP
       </td>
       <td className="hidden px-3 py-3 text-sm text-muted-foreground lg:table-cell">{user.phone || '—'}</td>
       <td className="hidden px-3 py-3 text-sm whitespace-nowrap text-muted-foreground xl:table-cell">{formatDate(user.created_at)}</td>
-      <td className="hidden px-3 py-3 md:table-cell"><StatusBadge active={user.is_active} /></td>
+      <td className="hidden px-3 py-3 md:table-cell"><StatusBadge active={user.is_active} label={accessAction(user).status} /></td>
       <td className="py-3 pr-4 pl-3">
         <RowActions user={user} resetting={resetting} onEdit={onEdit} onResetPassword={onResetPassword} className="justify-end" />
       </td>

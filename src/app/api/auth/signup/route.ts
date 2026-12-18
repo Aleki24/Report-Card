@@ -68,8 +68,8 @@ export async function POST(request: NextRequest) {
                 publicMetadata: { role: 'PENDING', school_id: null },
                 skipPasswordChecks: false,
             });
-        } catch (clerkErr: any) {
-            const issue = clerkErr.errors?.[0];
+        } catch (clerkErr) {
+            const issue = (clerkErr as { errors?: { code?: string; message?: string; longMessage?: string }[] }).errors?.[0];
             if (issue?.code === 'form_identifier_exists') return existingAccount();
             if (issue?.code === 'form_password_pwned') {
                 return NextResponse.json({
@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
             first_name,
             last_name,
             email: email.trim(),
-            username: email.trim().split('@')[0] || userId,
+            username: email.trim().toLowerCase().split('@')[0] || userId,
             role: 'PENDING',
             is_active: true,
             school_id: null,
@@ -98,6 +98,11 @@ export async function POST(request: NextRequest) {
             ({ error: profileError } = await supabaseAdmin.from('users').insert({ ...row, username: userId }));
         }
 
+        // The Clerk webhook may already have created this exact login.
+        if (profileError?.code === '23505') {
+            const { data: linked } = await supabaseAdmin.from('users').select('email').eq('id', userId).maybeSingle();
+            if (linked?.email?.toLowerCase() === email.trim().toLowerCase()) profileError = null;
+        }
         if (profileError) {
             console.error('[signup] profile insert failed:', profileError);
             await clerk.users.deleteUser(userId).catch(() => {});

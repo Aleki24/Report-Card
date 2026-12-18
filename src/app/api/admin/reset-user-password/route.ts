@@ -1,7 +1,8 @@
+import { isLockedOutStudentStatus } from '@/lib/student/status-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
-import { createInviteCode, notifyInviteCode } from '@/lib/invite-codes';
+import { createInviteCode, notifyInviteCode, revokeInviteCodes } from '@/lib/invite-codes';
 
 export async function POST(request: NextRequest) {
   try {
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
     // Get the target user's role and verify same school
     const { data: targetUser, error: userError } = await supabase
       .from('users')
-      .select('id, role, first_name, phone, school_id')
+      .select('id, role, first_name, phone, school_id, is_active')
       .eq('id', user_id)
       .maybeSingle();
 
@@ -43,17 +44,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    if (targetUser.school_id !== adminUser.school_id) {
+    if (!adminUser.school_id || targetUser.school_id !== adminUser.school_id) {
       return NextResponse.json({ error: 'User not found in your school' }, { status: 404 });
     }
 
-    // Instead of setting a password, generate a new invite code
-    const inviteCode = await createInviteCode(supabase, targetUser.id, targetUser.school_id, targetUser.role);
-
-    // Optionally: We could delete their Clerk account here, forcing them to re-activate
-    // This depends on whether we want to force them to use the code immediately
-    // or just let them use the code to overwrite their password later.
-    // For now, generating a code is enough. The /activate endpoint will update their password.
+    if (!targetUser.is_active && targetUser.id.startsWith('user_')) {
+      return NextResponse.json({ error: 'Access has been stopped. Restore access in Users before resetting this password.' }, { status: 409 });
+    }
 
     // Best-effort delivery — the code is still shown to the admin below
     // regardless of whether this succeeds. Students are contacted via their
@@ -61,17 +58,23 @@ export async function POST(request: NextRequest) {
     let notifyPhone = targetUser.phone;
     let notifyEmail: string | null = null;
     if (targetUser.role === 'STUDENT') {
-      const { data: student } = await supabase
+      const { data: student, error: studentError } = await supabase
         .from('students')
-        .select('guardian_phone, guardian_email')
+        .select('guardian_phone, guardian_email, status')
         .eq('id', targetUser.id)
         .maybeSingle();
+      if (studentError) throw studentError;
+      if (!student || isLockedOutStudentStatus(student.status)) {
+        return NextResponse.json({ error: 'Check this learner’s enrolment in People before issuing a code.' }, { status: 409 });
+      }
       notifyPhone = student?.guardian_phone || null;
       notifyEmail = student?.guardian_email || null;
     }
 
     const { data: school } = await supabase.from('schools').select('name').eq('id', targetUser.school_id).maybeSingle();
 
+    await revokeInviteCodes(supabase, targetUser.id);
+    const inviteCode = await createInviteCode(supabase, targetUser.id, targetUser.school_id, targetUser.role);
     const notified = await notifyInviteCode({
       phone: notifyPhone,
       email: notifyEmail,

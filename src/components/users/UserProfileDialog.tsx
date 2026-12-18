@@ -1,5 +1,7 @@
 "use client";
 
+import { accessAction } from '@/lib/account-access';
+import { AccountAccess } from './AccountAccess';
 import React, { useId, useRef, useState } from 'react';
 import { AlertCircle, KeyRound, Pencil, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -134,7 +136,7 @@ function ProfileBody({ user, onEdit, editLabel = 'Edit account', onResetPassword
                 <p className="mt-0.5 truncate text-sm text-muted-foreground">{describeUser(user)}</p>
                 <div className="mt-2 flex flex-wrap items-center justify-center gap-2 md:justify-start">
                   <RoleBadge role={user.role} />
-                  <StatusBadge active={user.is_active} label={user.is_active ? 'Active account' : 'Account not active'} />
+                  <StatusBadge active={user.is_active} label={accessAction(user).status} />
                 </div>
               </div>
             </div>
@@ -145,9 +147,9 @@ function ProfileBody({ user, onEdit, editLabel = 'Edit account', onResetPassword
                     <Pencil className="size-3.5" aria-hidden="true" />{editLabel}
                   </button>
                 )}
-                {onResetPassword && (
+                {onResetPassword && (user.is_active || !user.id.startsWith('user_')) && (
                   <button type="button" className="btn-secondary h-9 flex-1 text-xs sm:flex-none" onClick={() => onResetPassword(user)} disabled={resetting}>
-                    <KeyRound className="size-3.5" aria-hidden="true" />{resetting ? 'Resetting…' : 'Reset password'}
+                    <KeyRound className="size-3.5" aria-hidden="true" />{resetting ? 'Sending…' : user.is_active ? 'Reset password' : 'New invite'}
                   </button>
                 )}
               </div>
@@ -156,6 +158,7 @@ function ProfileBody({ user, onEdit, editLabel = 'Edit account', onResetPassword
         </div>
       </div>
 
+      {onEdit && <div className="mx-4 mb-4 sm:mx-6"><AccountAccess key={user.id} user={user} onUpdated={afterSave} /></div>}
       {tabs.length > 1 && (
         <div className="sticky top-0 z-10 bg-card/95 backdrop-blur">
           <ProfileTabs tabs={tabs} active={tab} onChange={setTab} idPrefix={idPrefix} />

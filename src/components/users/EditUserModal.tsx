@@ -1,5 +1,6 @@
 "use client";
 
+import { AccountAccess } from './AccountAccess';
 import React from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -21,7 +22,7 @@ interface EditUserModalProps {
   editPhone: string; setEditPhone: (v: string) => void;
   editRole: UserRole; setEditRole: (v: UserRole) => void;
   editJobTitle: string; setEditJobTitle: (v: string) => void;
-  editIsActive: boolean; setEditIsActive: (v: boolean) => void;
+  onAccessChanged: () => void;
   editClassTeacherStreamId: string; setEditClassTeacherStreamId: (v: string) => void;
   editSubjectTeacherSubjects: {subject_id: string, grade_id: string}[];
   setEditSubjectTeacherSubjects: (v: {subject_id: string, grade_id: string}[]) => void;
@@ -60,6 +61,7 @@ export function EditUserModal(props: EditUserModalProps) {
         </button>
       </div>
 
+      <div className="mb-4"><AccountAccess key={editingUser.id} user={editingUser} onUpdated={props.onAccessChanged} /></div>
       <form onSubmit={onSubmit}>
         {formError && <div role="alert" className="mb-5 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{formError}</div>}
 
@@ -73,12 +75,7 @@ export function EditUserModal(props: EditUserModalProps) {
           <Field id="edit-phone" label="Phone number">
             <input id="edit-phone" className="input-field w-full" type="tel" inputMode="tel" placeholder="e.g. 0712 345 678" value={props.editPhone} onChange={e => props.setEditPhone(e.target.value)} />
           </Field>
-          <Field id="edit-status" label="Status">
-            <select id="edit-status" className="input-field w-full" value={props.editIsActive ? 'true' : 'false'} onChange={e => props.setEditIsActive(e.target.value === 'true')}>
-              <option value="true">Active</option>
-              <option value="false">Inactive</option>
-            </select>
-          </Field>
+
           <Field
             id="edit-role"
             label="Role"

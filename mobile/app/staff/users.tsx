@@ -16,10 +16,13 @@ import { errorMessage, formatDate, fullName, pluralize } from '@/lib/format';
 import { spacing, fonts, useTheme } from '@/lib/theme';
 import {
     Badge, Button, ButtonRow, Card, ChipSelect, EmptyState, ErrorBanner, ListCard, ListRow, LoadingView, Notice,
-    Screen, ScreenHeader, SearchField, StatGrid, StatTile, TextField, ToggleRow,
+    Screen, ScreenHeader, SearchField, StatGrid, StatTile, TextField,
 } from '@/components/ui';
 import { RequireScreen } from '@/components/RequireScreen';
-import { confirmAlert } from '@/lib/confirm';
+import { phoneVariants } from '@shared/phone';
+import { accessAction, memberIdentity } from '@shared/account-access';
+import { useCurrentUser } from '@/lib/UserContext';
+import { askConfirm, confirmAlert } from '@/lib/confirm';
 
 interface SchoolUser {
     id: string;
@@ -64,7 +67,7 @@ function UsersContent() {
     const download = useDownload();
     const { colors } = useTheme();
     const api = useApi();
-    const { data, loading, error, refresh, refreshing } = useApiQuery<SchoolUser[]>('/api/school/data?type=users');
+    const { data, loading, error, refresh, refreshing } = useApiQuery<SchoolUser[]>('/api/school/data?type=users', { private: true });
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState<Filter>('ALL');
     const [inviting, setInviting] = useState(false);
@@ -75,11 +78,12 @@ function UsersContent() {
     const users = data ?? [];
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
-        return users.filter((u) => (filter === 'ALL' || u.role === filter) && (!q || `${fullName(u)} ${u.username ?? ''} ${u.phone ?? ''} ${u.email ?? ''}`.toLowerCase().includes(q)));
+        const phones = phoneVariants(q);
+        return users.filter((u) => (filter === 'ALL' || u.role === filter) && (!q || (!!u.phone && phones.includes(u.phone)) || `${fullName(u)} ${u.username ?? ''} ${u.phone ?? ''} ${u.email ?? ''}`.toLowerCase().includes(q)));
     }, [users, search, filter]);
 
     const resetCode = (u: SchoolUser) =>
-        confirmAlert('Issue a new invite code?', `${fullName(u)} will use it to sign in again. Their old code stops working.`, [
+        confirmAlert('Issue a new invite code?', `${accessAction(u).person} will use it to sign in. Previous codes will stop working.`, [
             { text: 'Cancel', style: 'cancel' },
             {
                 text: 'Issue code',
@@ -120,14 +124,14 @@ function UsersContent() {
 
             <StatGrid>
                 <StatTile label="Accounts" value={users.length} />
-                <StatTile label="Staff" value={users.filter((u) => u.role !== 'STUDENT').length} />
+                <StatTile label="Staff" value={users.filter(u => ['CLASS_TEACHER', 'SUBJECT_TEACHER', 'STAFF', 'ADMIN'].includes(u.role)).length} />
                 <StatTile label="Students" value={users.filter((u) => u.role === 'STUDENT').length} />
                 <StatTile label="Inactive" value={users.filter((u) => !u.is_active).length} />
             </StatGrid>
 
             {inviting ? (
                 <InviteForm
-                    nextSequence={users.length + 1}
+
                     onCancel={() => setInviting(false)}
                     onDone={(text) => {
                         setInviting(false);
@@ -142,7 +146,7 @@ function UsersContent() {
             )}
 
             <View style={{ marginTop: spacing.md }}>
-                <SearchField value={search} onChangeText={setSearch} placeholder="Search name, username or phone" />
+                <SearchField value={search} onChangeText={setSearch} placeholder="Search name, email, username or phone" />
                 <ChipSelect
                     options={[{ value: 'ALL' as Filter, label: 'All' }, ...(['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER', 'STAFF', 'STUDENT', 'PARENT', 'PENDING'] as const).map((r) => ({ value: r as Filter, label: ROLE_LABELS[r] }))]}
                     value={filter}
@@ -160,9 +164,9 @@ function UsersContent() {
                             <View key={u.id}>
                                 <ListRow
                                     title={fullName(u)}
-                                    subtitle={[u.job_title ?? roleLabel(u.role), u.username, u.phone ?? u.email].filter(Boolean).join(' · ')}
+                                    subtitle={[u.job_title ?? roleLabel(u.role), memberIdentity(u)].filter(Boolean).join(' · ')}
                                     meta={`Joined ${formatDate(u.created_at)}${u.admission_number ? ` · ${u.admission_number}` : ''}`}
-                                    right={u.is_active ? <Badge label={roleLabel(u.role)} variant={u.role === 'ADMIN' ? 'danger' : u.role === 'STUDENT' ? 'success' : 'info'} /> : <Badge label="Inactive" />}
+                                    right={u.is_active ? <Badge label={roleLabel(u.role)} variant={u.role === 'ADMIN' ? 'danger' : u.role === 'STUDENT' ? 'success' : 'info'} /> : <Badge label={accessAction(u).status} />}
                                     onPress={() => setEditing(editing === u.id ? null : u.id)}
                                 />
                                 {editing === u.id ? (
@@ -171,9 +175,9 @@ function UsersContent() {
                                         onReset={() => resetCode(u)}
                                         resetting={busy === u.id}
                                         onCancel={() => setEditing(null)}
-                                        onSaved={() => {
+                                        onSaved={(notice) => {
                                             setEditing(null);
-                                            setMessage({ tone: 'success', text: `${fullName(u)} updated.` });
+                                            setMessage({ tone: 'success', text: notice || `${fullName(u)} updated.` });
                                             refresh();
                                         }}
                                     />
@@ -187,7 +191,7 @@ function UsersContent() {
     );
 }
 
-function InviteForm({ nextSequence, onCancel, onDone }: { nextSequence: number; onCancel: () => void; onDone: (message: string) => void }) {
+function InviteForm({ onCancel, onDone }: { onCancel: () => void; onDone: (message: string) => void }) {
     const { colors } = useTheme();
     const api = useApi();
     const { streams } = useGradeStreams();
@@ -197,15 +201,12 @@ function InviteForm({ nextSequence, onCancel, onDone }: { nextSequence: number; 
     const [role, setRole] = useState<InviteRole>('TEACHER');
     const [jobTitle, setJobTitle] = useState('');
     const [classId, setClassId] = useState<string>(NO_CLASS);
-    const [sequence, setSequence] = useState(String(nextSequence));
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const submit = async () => {
-        const seq = parseInt(sequence, 10);
         if (!first.trim() || !last.trim() || !phone.trim()) return setError('Name and phone are required.');
-        if (!Number.isInteger(seq) || seq < 1) return setError('Sequence number must be a whole number from 1.');
-        const payload: Record<string, unknown> = { first_name: first.trim(), last_name: last.trim(), phone: phone.trim(), sequence_number: seq };
+        const payload: Record<string, unknown> = { first_name: first.trim(), last_name: last.trim(), phone: phone.trim() };
         if (role === 'TEACHER') {
             payload.role = classId === NO_CLASS ? 'SUBJECT_TEACHER' : 'CLASS_TEACHER';
             if (classId !== NO_CLASS) payload.class_teacher_grade_stream_id = classId;
@@ -243,7 +244,7 @@ function InviteForm({ nextSequence, onCancel, onDone }: { nextSequence: number; 
                     onChange={setClassId}
                 />
             ) : null}
-            <TextField label="Sequence number (for the username)" value={sequence} onChangeText={setSequence} keyboardType="number-pad" />
+            <Text style={{ color: colors.muted, marginBottom: spacing.sm }}>Names can repeat. A unique username comes with the invite code.</Text>
             <ButtonRow>
                 <Button variant="secondary" label="Cancel" onPress={onCancel} />
                 <Button label="Invite" onPress={submit} loading={saving} />
@@ -252,7 +253,7 @@ function InviteForm({ nextSequence, onCancel, onDone }: { nextSequence: number; 
     );
 }
 
-function EditUser({ user, onSaved, onCancel, onReset, resetting }: { user: SchoolUser; onSaved: () => void; onCancel: () => void; onReset: () => void; resetting: boolean }) {
+function EditUser({ user, onSaved, onCancel, onReset, resetting }: { user: SchoolUser; onSaved: (notice?: string) => void; onCancel: () => void; onReset: () => void; resetting: boolean }) {
     const { colors } = useTheme();
     const api = useApi();
     const { streams } = useGradeStreams();
@@ -264,7 +265,8 @@ function EditUser({ user, onSaved, onCancel, onReset, resetting }: { user: Schoo
     const [phone, setPhone] = useState(user.phone ?? '');
     const [role, setRole] = useState<UserRole>(user.role);
     const [jobTitle, setJobTitle] = useState(user.job_title ?? '');
-    const [active, setActive] = useState(user.is_active);
+    const { profile } = useCurrentUser();
+    const access = accessAction(user);
     const [classId, setClassId] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -280,11 +282,23 @@ function EditUser({ user, onSaved, onCancel, onReset, resetting }: { user: Schoo
     }, [candidates.data, user.id]);
     const replacing = effectiveClass === NO_CLASS ? null : holders.get(effectiveClass) ?? null;
 
-    // Parents and pending accounts keep their role: the server only assigns
-    // staff and learner roles, so sending theirs refused every edit.
+    const changeAccess = async () => {
+        if (saving || !await askConfirm(access.label + '?', access.person + '\n\n' + access.info + ' Unsaved profile edits will be discarded.', access.label)) return;
+        setSaving(true);
+        setError(null);
+        try {
+            await api.put('/api/admin/update-user', access.payload);
+            onSaved(access.action === 'cancel' ? 'Unused invite codes cancelled.' : access.action === 'stop'
+                ? 'School access stopped. Review classes and duties for handover.' : 'School access restored.');
+        } catch (err) {
+            setError(errorMessage(err, 'Refresh Users to check access.'));
+        } finally {
+            setSaving(false);
+        }
+    };
     const roleEditable = isRoleIn(user.role, ASSIGNABLE_ROLES);
     const save = async () => {
-        const payload: Record<string, unknown> = { user_id: user.id, first_name: first.trim(), last_name: last.trim(), phone: phone.trim(), is_active: active };
+        const payload: Record<string, unknown> = { user_id: user.id, first_name: first.trim(), last_name: last.trim(), phone: phone.trim() };
         if (roleEditable) payload.role = role;
         if (role === 'STAFF') payload.job_title = jobTitle.trim();
         if (teacherRole) {
@@ -358,7 +372,13 @@ function EditUser({ user, onSaved, onCancel, onReset, resetting }: { user: Schoo
                 </>
             ) : null}
             {role === 'STAFF' ? <TextField label="Job title" value={jobTitle} onChangeText={setJobTitle} /> : null}
-            <ToggleRow label="Active" description="Inactive accounts are signed out and can't sign in." value={active} onValueChange={setActive} />
+            {profile?.id !== user.id && profile?.role === 'ADMIN' && (
+                <Card>
+                    <Text style={{ fontFamily: fonts.semibold, color: colors.foreground }}>School access · {access.status}</Text>
+                    <Text style={{ color: colors.muted, marginVertical: spacing.sm }}>{memberIdentity(user)}</Text>
+                    <Button size="sm" variant="secondary" label={access.label} onPress={changeAccess} disabled={saving || resetting} />
+                </Card>
+            )}
             {isRoleIn(user.role, SIGNING_ROLES) ? (
                 <SignatureCard
                     target={user.id}
@@ -367,7 +387,7 @@ function EditUser({ user, onSaved, onCancel, onReset, resetting }: { user: Schoo
                 />
             ) : null}
             <ButtonRow>
-                <Button size="sm" variant="ghost" label="New invite code" onPress={onReset} loading={resetting} />
+                {access.action !== 'restore' && <Button size="sm" variant="ghost" label={user.is_active ? 'Reset password' : 'New invite code'} onPress={onReset} loading={resetting} disabled={saving} />}
                 <Button size="sm" variant="secondary" label="Cancel" onPress={onCancel} />
                 <Button size="sm" label="Save" onPress={save} loading={saving} />
             </ButtonRow>

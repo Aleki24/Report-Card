@@ -13,5 +13,7 @@ export function generateUsername(
     sequenceNumber: number,
 ): string {
     const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-    return `${clean(firstName)}${clean(schoolName)}${sequenceNumber}`;
+    const digits = String(sequenceNumber).replace(/\D/g, '').slice(-8) || '1';
+    const stem = (clean(firstName).slice(0, 16) + clean(schoolName).slice(0, 16)) || 'user';
+    return (stem + digits).padEnd(4, '0');
 }

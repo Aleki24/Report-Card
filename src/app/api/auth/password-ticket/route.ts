@@ -1,3 +1,4 @@
+import { createSupabaseAdmin } from '@/lib/supabase-admin';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClerkClient } from '@clerk/nextjs/server';
 import { z } from 'zod';
@@ -63,6 +64,10 @@ export async function POST(request: NextRequest) {
             user.phoneNumbers.length > 0 ||
             user.emailAddresses.some((e) => !isPlaceholderEmail(e.emailAddress));
         if (canReceiveCode) return NextResponse.json(INVALID, { status: 401 });
+
+        const { data: profile, error } = await createSupabaseAdmin().from('users')
+            .select('is_active').eq('id', user.id).maybeSingle();
+        if (error || !profile?.is_active) return NextResponse.json(INVALID, { status: 401 });
 
         // verifyPassword throws on a wrong password rather than returning false.
         const verified = await clerk.users

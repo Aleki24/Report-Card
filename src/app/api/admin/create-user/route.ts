@@ -5,7 +5,9 @@ import { canManageStream, getCaller } from '@/lib/auth-server';
 import { ASSIGNABLE_ROLES, isRoleIn } from '@/lib/roles';
 import crypto from 'crypto';
 import { createInviteCode, notifyInviteCode } from '@/lib/invite-codes';
-import { placeholderEmailFor } from '@/lib/placeholder-email';
+import { admissionInUse, DUPLICATE_ADMISSION, insertInvitedUser } from '@/lib/school-identity';
+import { generateUsername } from '@/lib/generate-username';
+import { normalizeMpesaPhone, phoneVariants } from '@/lib/phone';
 import { inviteUserSchema } from '@/lib/schemas';
 import { assertInSchool, errorResponse } from '@/lib/platform/access';
 
@@ -99,43 +101,15 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'School not found.' }, { status: 404 });
         }
 
-        // Check if phone is already registered in this school
-        const { data: existingPhone } = await supabaseAdmin
-            .from('users')
-            .select('id')
-            .eq('school_id', school_id)
-            .eq('phone', phone)
-            .maybeSingle();
-
-        if (existingPhone) {
-            return NextResponse.json({ error: 'A user with this phone number already exists in your school.' }, { status: 409 });
+        // Siblings may share a guardian's phone. Staff use a personal contact.
+        if (role !== 'STUDENT') {
+            const { data, error } = await supabaseAdmin.from('users').select('id')
+                .eq('school_id', school_id).neq('role', 'STUDENT').in('phone', phoneVariants(phone)).limit(1);
+            if (error) throw error;
+            if (data?.length) return NextResponse.json({ error: 'This phone is already on an account here. Search Users by phone to restore access or issue a new invite.' }, { status: 409 });
         }
-
-        if (role === 'STUDENT') {
-            const { data: existingStudent } = await supabaseAdmin
-                .from('users')
-                .select('id, students!inner(admission_number)')
-                .eq('school_id', school_id)
-                .eq('students.admission_number', admission_number!)
-                .maybeSingle();
-            if (existingStudent) {
-                return NextResponse.json({ error: 'A student with this admission number already exists in your school.' }, { status: 409 });
-            }
-        }
-
-        // 1. GENERATE USERNAME
-        const { generateUsername } = await import('@/lib/generate-username');
-        const username = generateUsername(first_name, school.name, sequence_number);
-
-        // Check uniqueness
-        const { data: existingUsername } = await supabaseAdmin
-            .from('users')
-            .select('id')
-            .eq('username', username)
-            .maybeSingle();
-
-        if (existingUsername) {
-            return NextResponse.json({ error: 'Generated username already exists. Please use a different sequence number.' }, { status: 409 });
+        if (role === 'STUDENT' && await admissionInUse(supabaseAdmin, school_id, admission_number!)) {
+            return NextResponse.json({ error: DUPLICATE_ADMISSION }, { status: 409 });
         }
 
         // Fetch the current academic year once — needed for teacher assignments
@@ -159,30 +133,20 @@ export async function POST(request: NextRequest) {
 
         // 2. CREATE USER IN DB (no Clerk account — deferred to activation)
         const newUserId = crypto.randomUUID();
-        const fakeEmail = placeholderEmailFor(username, school.name);
+        const base = generateUsername(first_name, school.name, sequence_number);
+        const { username, error: insertError } = await insertInvitedUser(supabaseAdmin, base, {
+            id: newUserId, first_name, last_name, role, school_id,
+            phone: normalizeMpesaPhone(phone) ?? phone,
+            is_active: false,
+            email: `${newUserId}@invite.local`,
+            job_title: role === 'STAFF' ? (job_title || null) : null,
+        });
 
-        const { data: newUser, error: insertError } = await supabaseAdmin
-            .from('users')
-            .insert({
-                id: newUserId,
-                first_name,
-                last_name,
-                phone,
-                role,
-                school_id,
-                username,
-                is_active: false, // Will be activated when user sets their password
-                email: fakeEmail,
-                job_title: role === 'STAFF' ? (job_title || null) : null,
-            })
-            .select('id')
-            .single();
-
-        if (insertError || !newUser) {
+        if (insertError) {
             console.error('Insert error:', insertError);
             let message = 'Failed to create user. Please try again.';
             if (insertError?.code === '23505') {
-                message = 'A user with these details (username, phone, or email) already exists.';
+                message = 'These sign-in details are already in use. Search Users before creating another login.';
             } else if (insertError?.code === '23503') {
                 message = 'The selected school, class, or academic level no longer exists. Please refresh and try again.';
             }
@@ -206,7 +170,7 @@ export async function POST(request: NextRequest) {
         // 3. CREATE ROLE-SPECIFIC RECORDS (every insert checked)
         if (role === 'STUDENT') {
             const { error } = await supabaseAdmin.from('students').insert({
-                id: newUser.id,
+                id: newUserId,
                 admission_number: admission_number!,
                 current_grade_stream_id: grade_stream_id,
                 academic_level_id: academic_level_id,
@@ -215,6 +179,7 @@ export async function POST(request: NextRequest) {
             if (error) {
                 console.error('Student record error:', error);
                 await rollback();
+                if (error.code === '23505') return NextResponse.json({ error: DUPLICATE_ADMISSION }, { status: 409 });
                 return NextResponse.json({ error: 'Failed to create the student record. Please try again.' }, { status: 500 });
             }
         }
@@ -230,11 +195,11 @@ export async function POST(request: NextRequest) {
                 .maybeSingle();
             if (existingAssignment) {
                 await rollback();
-                return NextResponse.json({ error: 'This class already has a class teacher assigned for the current academic year. Remove the existing assignment first.' }, { status: 409 });
+                return NextResponse.json({ error: 'This class already has a teacher. Invite the replacement without a class, then edit their account to confirm the handover.' }, { status: 409 });
             }
 
             const { error } = await supabaseAdmin.from('class_teachers').insert({
-                user_id: newUser.id,
+                user_id: newUserId,
                 current_grade_stream_id: class_teacher_grade_stream_id,
                 academic_year_id: currentYearId,
             });
@@ -248,10 +213,10 @@ export async function POST(request: NextRequest) {
             }
         }
 
-        if ((role === 'SUBJECT_TEACHER' || role === 'CLASS_TEACHER') && (subject_teacher_subjects?.length ?? 0) > 0) {
+        if (role === 'SUBJECT_TEACHER' || (role === 'CLASS_TEACHER' && (subject_teacher_subjects?.length ?? 0) > 0)) {
             const { data: tRecord, error: teacherError } = await supabaseAdmin
                 .from('subject_teachers')
-                .insert({ user_id: newUser.id })
+                .insert({ user_id: newUserId })
                 .select('id')
                 .single();
             if (teacherError || !tRecord) {
@@ -260,14 +225,14 @@ export async function POST(request: NextRequest) {
                 return NextResponse.json({ error: 'Failed to create the teacher record. Please try again.' }, { status: 500 });
             }
 
-            const assignments = subject_teacher_subjects!.map(sub => ({
+            const assignments = (subject_teacher_subjects ?? []).map(sub => ({
                 subject_teacher_id: tRecord.id,
                 subject_id: sub.subject_id,
                 grade_id: sub.grade_id,
                 grade_stream_id: sub.grade_stream_id || null,
                 academic_year_id: currentYearId,
             }));
-            const { error: assignError } = await supabaseAdmin.from('subject_teacher_assignments').insert(assignments);
+            const assignError = assignments.length ? (await supabaseAdmin.from('subject_teacher_assignments').insert(assignments)).error : null;
             if (assignError) {
                 console.error('Subject assignment error:', assignError);
                 await rollback();
@@ -278,7 +243,7 @@ export async function POST(request: NextRequest) {
         // 4. Generate invite code (NOT a password)
         let inviteCode: string;
         try {
-            inviteCode = await createInviteCode(supabaseAdmin, newUser.id, school_id, role);
+            inviteCode = await createInviteCode(supabaseAdmin, newUserId, school_id, role);
         } catch (err) {
             console.error('Invite code generation error:', err);
             await rollback();

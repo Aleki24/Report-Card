@@ -5,6 +5,8 @@ import { useAuth, type UserRole } from '@/components/AuthProvider';
 import { jsonBody } from '@/lib/api-error-message';
 import { CLASS_TEACHER_REPLACE } from '@/lib/class-teacher';
 import { fullName, roleGroupOf, type ClassFilter, type GradeGroup, type RoleFilter, type StatusFilter, type UserSort } from '@/components/users/userMeta';
+import { phoneVariants } from '@/lib/phone';
+import { memberIdentity } from '@/lib/account-access';
 import { toast } from 'sonner';
 import { useConfirm } from '@/components/ui/ConfirmProvider';
 
@@ -104,7 +106,6 @@ export function useUsersPage() {
   const [editPhone, setEditPhone] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('CLASS_TEACHER');
   const [editJobTitle, setEditJobTitle] = useState('');
-  const [editIsActive, setEditIsActive] = useState(true);
   const [editClassTeacherStreamId, setEditClassTeacherStreamId] = useState('');
   const [editSubjectTeacherSubjects, setEditSubjectTeacherSubjects] = useState<{subject_id: string, grade_id: string}[]>([]);
   const [editAssignmentsLoaded, setEditAssignmentsLoaded] = useState(true);
@@ -116,7 +117,6 @@ export function useUsersPage() {
   const [formRole, setFormRole] = useState<UserRole>('CLASS_TEACHER');
   const [formJobTitle, setFormJobTitle] = useState('');
   const [usersError, setUsersError] = useState<string | null>(null);
-  const [formSequenceNumber, setFormSequenceNumber] = useState<number>(1);
   const [formAdmissionNumber, setFormAdmissionNumber] = useState('');
   const [formGradeStreamId, setFormGradeStreamId] = useState('');
   const [formAcademicLevelId, setFormAcademicLevelId] = useState('');
@@ -160,9 +160,9 @@ export function useUsersPage() {
       setSubjects(structureJson.subjects || []);
       setGrades(structureJson.grades || []);
       setClassTeacherAssignments(ctaRes.ok ? (ctaJson.data || []) : []);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to load dropdown data', err);
-      setFormError(err.message || 'Failed to load dropdown data');
+      setFormError(err instanceof Error ? err.message : 'Failed to load dropdown data');
     }
   }, []);
 
@@ -170,7 +170,7 @@ export function useUsersPage() {
 
   const resetForm = () => {
     setFormFirstName(''); setFormLastName(''); setFormPhone('');
-    setFormRole('CLASS_TEACHER'); setFormJobTitle(''); setFormSequenceNumber(1);
+    setFormRole('CLASS_TEACHER'); setFormJobTitle('');
     setFormAdmissionNumber(''); setFormGradeStreamId(''); setFormAcademicLevelId('');
     setFormClassTeacherStreamId('');
     setFormSubjectTeacherSubjects([{ subject_id: '', grade_id: '' }]);
@@ -180,9 +180,9 @@ export function useUsersPage() {
   const handleInviteUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(''); setSubmitting(true);
-    const payload: Record<string, any> = {
+    const payload: Record<string, unknown> = {
       first_name: formFirstName.trim(), last_name: formLastName.trim(), phone: formPhone.trim(),
-      role: formRole, sequence_number: formSequenceNumber, school_id: profile?.school_id ?? undefined,
+      role: formRole, school_id: profile?.school_id ?? undefined,
     };
     if (formRole === 'STUDENT') { payload.admission_number = formAdmissionNumber; payload.grade_stream_id = formGradeStreamId; payload.academic_level_id = formAcademicLevelId; }
     else if (formRole === 'STAFF') { payload.job_title = formJobTitle; }
@@ -208,7 +208,11 @@ export function useUsersPage() {
   };
 
   const resetUserPassword = async (user: UserRow) => {
-    if (!(await confirm({ title: `Reset ${user.first_name} ${user.last_name}'s password?`, message: 'They will get a new one-time code to sign in with.', confirmText: 'Reset password', variant: 'warning' }))) return;
+    if (!user.is_active && user.id.startsWith('user_')) {
+      toast.error('Restore access from this profile before issuing a code.');
+      return;
+    }
+    if (!(await confirm({ title: `Issue a new code for ${user.first_name} ${user.last_name}?`, message: `Check ${memberIdentity(user)}. The new code replaces all previous codes.`, confirmText: 'Issue new code', variant: 'warning' }))) return;
     setResettingPasswordId(user.id);
     try {
       const res = await fetch('/api/admin/reset-user-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: user.id }) });
@@ -222,7 +226,7 @@ export function useUsersPage() {
   const handleEditClick = async (user: UserRow) => {
     const isTeacher = isTeacherRole(user.role);
     setEditingUser(user); setEditFirstName(user.first_name); setEditLastName(user.last_name);
-    setEditPhone(user.phone || ''); setEditRole(user.role); setEditJobTitle(user.job_title || ''); setEditIsActive(user.is_active);
+    setEditPhone(user.phone || ''); setEditRole(user.role); setEditJobTitle(user.job_title || '');
     setEditClassTeacherStreamId(''); setEditSubjectTeacherSubjects([]);
     // A teacher's class and subjects are only sent back once they have loaded:
     // saving the empty form before (or after a failed load) removed them.
@@ -250,7 +254,8 @@ export function useUsersPage() {
     e.preventDefault();
     if (!editingUser) return;
     setFormError(''); setSubmitting(true);
-    const payload: Record<string, any> = { user_id: editingUser.id, first_name: editFirstName.trim(), last_name: editLastName.trim(), phone: editPhone.trim(), role: editRole, is_active: editIsActive };
+    const payload: Record<string, unknown> = { user_id: editingUser.id, first_name: editFirstName.trim(), last_name: editLastName.trim(), phone: editPhone.trim() };
+    if (editRole !== 'PARENT' && editRole !== 'PENDING') payload.role = editRole;
     if (editRole === 'STAFF') { payload.job_title = editJobTitle; }
     if (isTeacherRole(editRole) && !editAssignmentsLoaded) {
       // Their assignments never loaded: leave role, class and subjects untouched.
@@ -321,12 +326,13 @@ export function useUsersPage() {
       filtered = filtered.filter(u => (kind === 'grade' ? u.grade_name : u.class_name) === name);
     }
     if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
+      const query = searchQuery.trim().toLowerCase();
+      const phones = phoneVariants(query);
       filtered = filtered.filter(u =>
         `${u.first_name} ${u.last_name}`.toLowerCase().includes(query) ||
         (u.email && u.email.toLowerCase().includes(query)) ||
         (u.username && u.username.toLowerCase().includes(query)) ||
-        (u.phone && u.phone.includes(query)) ||
+        (u.phone && (u.phone.includes(query) || phones.includes(u.phone))) ||
         u.admission_number?.toLowerCase().includes(query) ||
         u.class_name?.toLowerCase().includes(query)
       );
@@ -349,14 +355,14 @@ export function useUsersPage() {
     // Invite modal
     showModal, setShowModal, resetForm, handleInviteUser,
     formFirstName, setFormFirstName, formLastName, setFormLastName, formPhone, setFormPhone,
-    formRole, setFormRole, formJobTitle, setFormJobTitle, formSequenceNumber, setFormSequenceNumber,
+    formRole, setFormRole, formJobTitle, setFormJobTitle,
     formAdmissionNumber, setFormAdmissionNumber, formGradeStreamId, setFormGradeStreamId,
     formAcademicLevelId, setFormAcademicLevelId, formClassTeacherStreamId, setFormClassTeacherStreamId,
     formSubjectTeacherSubjects, setFormSubjectTeacherSubjects,
     // Edit modal
     showEditModal, setShowEditModal, editingUser, handleEditClick, handleUpdateUser,
     editFirstName, setEditFirstName, editLastName, setEditLastName, editPhone, setEditPhone,
-    editRole, setEditRole, editJobTitle, setEditJobTitle, editIsActive, setEditIsActive,
+    editRole, setEditRole, editJobTitle, setEditJobTitle,
     editClassTeacherStreamId, setEditClassTeacherStreamId, editSubjectTeacherSubjects, setEditSubjectTeacherSubjects,
     // Invite result
     showInviteResult, setShowInviteResult, invitedUsername, invitedCode, invitedName, invitedNotified,

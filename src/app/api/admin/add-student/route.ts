@@ -1,3 +1,4 @@
+import { admissionInUse, DUPLICATE_ADMISSION, insertInvitedUser } from '@/lib/school-identity';
 import { studentPlaceholderEmail } from '@/lib/placeholder-email';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
@@ -56,19 +57,8 @@ export async function POST(request: NextRequest) {
         // learners. Schools fill it in when they know it.
         const providedAdmNo = admission_number?.trim() || null;
 
-        const admNoExists = async (candidate: string) => {
-            const { data } = await supabaseAdmin
-                .from('users')
-                .select('id, students!inner(admission_number)')
-                .eq('school_id', effectiveSchoolId)
-                .eq('students.admission_number', candidate)
-                .maybeSingle();
-            return !!data;
-        };
-
-        // A number the admin typed must be unique — surface a clear conflict.
-        if (providedAdmNo && await admNoExists(providedAdmNo)) {
-            return NextResponse.json({ error: `A student with admission number "${providedAdmNo}" already exists in your school.` }, { status: 409 });
+        if (providedAdmNo && await admissionInUse(supabaseAdmin, effectiveSchoolId, providedAdmNo)) {
+            return NextResponse.json({ error: DUPLICATE_ADMISSION }, { status: 409 });
         }
 
         // Get school name for username generation
@@ -92,26 +82,13 @@ export async function POST(request: NextRequest) {
         const { generateUsername } = await import('@/lib/generate-username');
         const username = generateUsername(first_name, school.name, sequence_number);
 
-        let uniqueUsername = username;
-        const { data: existingUsername } = await supabaseAdmin
-            .from('users')
-            .select('id')
-            .eq('username', uniqueUsername)
-            .maybeSingle();
-
-        if (existingUsername) {
-             uniqueUsername = `${username}${Math.floor(Math.random() * 1000)}`;
-        }
-
-        // 2. Insert into public.users (PENDING ACTIVATION — no Clerk account yet)
-        const { error: userError } = await supabaseAdmin.from('users').insert({
+        const { username: uniqueUsername, error: userError } = await insertInvitedUser(supabaseAdmin, username, {
             id: studentUserId,
             first_name: first_name.trim(),
             last_name: last_name.trim(),
             email: studentPlaceholderEmail(studentUserId),
             role: 'STUDENT',
             school_id: effectiveSchoolId,
-            username: uniqueUsername,
             is_active: false // Will be activated when user sets their password
         });
 
@@ -120,7 +97,7 @@ export async function POST(request: NextRequest) {
         }
 
         // 3. Insert into public.students
-        const studentInsert: Record<string, any> = {
+        const studentInsert: Record<string, unknown> = {
             id: studentUserId,
             admission_number: finalAdmNo,
             current_grade_stream_id: grade_stream_id || null,

@@ -1,3 +1,4 @@
+import { usernameCandidate } from '@/lib/school-identity';
 import { studentPlaceholderEmail } from '@/lib/placeholder-email';
 import { NextRequest, NextResponse, after } from 'next/server';
 import crypto from 'crypto';
@@ -45,7 +46,7 @@ interface AcceptedRow {
 /** Guardians texted/emailed at once after an import. */
 const NOTIFY_CONCURRENCY = 5;
 /** Usernames checked per query (they go in the request URL). */
-const USERNAME_CHUNK = 200;
+const USERNAME_CHUNK = 80;
 
 /** Runs `work` over `items`, at most `limit` at a time; one failure does not stop the rest. */
 async function forEachLimited<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
@@ -72,13 +73,15 @@ async function uniqueUsernames(supabase: SupabaseClient, bases: readonly string[
         result.forEach((name, i) => { if (seen.has(name)) clashing.add(i); seen.add(name); });
         const names = [...seen];
         for (let i = 0; i < names.length; i += USERNAME_CHUNK) {
-            const { data, error } = await supabase.from('users').select('username').in('username', names.slice(i, i + USERNAME_CHUNK));
+            // Generated candidates contain only lowercase ASCII letters and digits.
+            const filters = names.slice(i, i + USERNAME_CHUNK).map(name => 'username.ilike.' + name);
+            const { data, error } = await supabase.from('users').select('username').or(filters.join(','));
             if (error) throw error;
-            const taken = new Set((data ?? []).map(u => u.username as string));
+            const taken = new Set((data ?? []).map(u => String(u.username).toLowerCase()));
             result.forEach((name, j) => { if (taken.has(name)) clashing.add(j); });
         }
         if (clashing.size === 0) return result;
-        clashing.forEach(i => { result[i] = `${bases[i]}${crypto.randomInt(10, 10000)}`; });
+        clashing.forEach(i => { result[i] = usernameCandidate(bases[i], round + 1); });
     }
     throw new Error('Could not find free usernames for the import. Please try again.');
 }
@@ -142,7 +145,7 @@ export async function POST(request: NextRequest) {
             .not('admission_number', 'is', null)
             .order('id'));
         if (admNoError) return internalError('bulk-import admission numbers', admNoError);
-        const takenAdmNos = new Set(existingStudents.map(s => String(s.admission_number).toLowerCase()));
+        const takenAdmNos = new Set(existingStudents.map(s => String(s.admission_number).trim().toLowerCase()));
 
         const accepted: AcceptedRow[] = [];
         const skippedRows: { row: ImportRow; reason: string }[] = [];
@@ -174,7 +177,6 @@ export async function POST(request: NextRequest) {
                     skippedRows.push({ row: student, reason: `Admission number ${finalAdmNo} is already in use` });
                     continue;
                 }
-                takenAdmNos.add(finalAdmNo.toLowerCase());
             }
 
             // Resolve grade stream
@@ -212,6 +214,7 @@ export async function POST(request: NextRequest) {
             const sequenceMatch = finalAdmNo?.match(/\d+/);
             const sequence_number = sequenceMatch ? parseInt(sequenceMatch[0], 10) : crypto.randomInt(100, 1000);
 
+            if (finalAdmNo) takenAdmNos.add(finalAdmNo.toLowerCase());
             accepted.push({
                 id: crypto.randomUUID(), // replaced with the Clerk id on activation
                 firstName: first_name.trim(),
