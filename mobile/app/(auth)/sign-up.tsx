@@ -26,7 +26,7 @@ export default function SignUpScreen() {
     const router = useRouter();
     const { isLoaded, signIn } = useSignIn();
     const verification = useSignInCodeVerification();
-    const google = useGoogleSignIn();
+    const google = useGoogleSignIn(verification);
 
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
@@ -160,7 +160,7 @@ export default function SignUpScreen() {
                         </>
                     )}
                     <AuthDivider />
-                    <GoogleButton label="Sign up with Google" onPress={() => void google.start()} loading={google.loading} disabled={loading} />
+                    <GoogleButton label="Sign up with Google" onPress={() => { setError(null); void google.start(); }} loading={google.loading} disabled={loading} />
                 </AuthStack>
             )}
         </AuthShell>

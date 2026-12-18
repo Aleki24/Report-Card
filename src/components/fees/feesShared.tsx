@@ -1,3 +1,4 @@
+import type { BatchPaymentInput } from '@/lib/fees';
 import React from 'react';
 import { humanize } from '@/lib/text';
 import { methodLabel as accountMethodLabel } from '@/lib/fee-account';
@@ -58,10 +59,8 @@ export const toStudentOption = (s: StudentApiRow): StudentOption => ({
 });
 
 /** One row of the batch screen. Money already paid is read from the ledger, never typed. */
-export interface BatchEntry {
+export interface BatchEntry extends BatchPaymentInput {
     total: string;
-    /** New money received now, recorded as a payment on save. */
-    payNow: string;
     dueDate: string;
     notes: string;
     existing: FeeRecord | null;
@@ -70,6 +69,7 @@ export interface BatchEntry {
 export const emptyBatchEntry = (existing: FeeRecord | null): BatchEntry => ({
     total: existing ? String(existing.totalFee) : '',
     payNow: '',
+    reference: '',
     dueDate: existing?.dueDate || '',
     notes: existing?.notes || '',
     existing,

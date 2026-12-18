@@ -1,11 +1,13 @@
 import React from 'react';
-import { LoadingView } from '@/components/ui';
+import { useRouter } from 'expo-router';
+import { AuthShell, AuthLink } from '@/components/auth/AuthShell';
 
-/**
- * Where Google returns the browser (skulbase://sso-callback, see
- * lib/useGoogleSignIn.ts). The SSO hook finishes the sign-in itself; this
- * only gives the deep link a route to land on while it does.
- */
+/** Cold start after Android has discarded the original Google sign-in flow. */
 export default function SsoCallbackScreen() {
-    return <LoadingView />;
+    const router = useRouter();
+    return (
+        <AuthShell title="Resume sign-in" subtitle="The previous sign-in was interrupted. Please start again.">
+            <AuthLink label="Back to sign in" onPress={() => router.replace('/(auth)/sign-in')} />
+        </AuthShell>
+    );
 }
