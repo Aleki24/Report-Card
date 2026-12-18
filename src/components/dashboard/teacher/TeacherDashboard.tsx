@@ -39,8 +39,8 @@ const QUICK_LINKS: Record<Variant, readonly QuickActionItem[]> = {
   ],
   subject: [
     { label: 'Enter or correct marks', desc: 'Type, fix or remove marks', href: '/dashboard/exams-marks', icon: PenLine },
-    { label: 'Results', desc: 'Review your own papers and averages', href: '/dashboard/exams-marks?tab=results', icon: FEATURE_ICONS.results },
-    { label: 'Release results', desc: 'Let learners see their marks', href: '/dashboard/exams-marks?tab=publish', icon: Send },
+    { label: 'Results', desc: 'Your scores and averages', href: '/dashboard/exams-marks?tab=results', icon: FEATURE_ICONS.results },
+    { label: 'Release results', desc: 'Share marks with learners', href: '/dashboard/exams-marks?tab=publish', icon: Send },
     { label: 'Assignments', desc: 'Set work for your classes', href: '/dashboard/assignments', icon: FEATURE_ICONS.assignments },
     { label: 'Announcements', desc: 'Post to your classes', href: '/dashboard/announcements', icon: FEATURE_ICONS.announcements },
   ],

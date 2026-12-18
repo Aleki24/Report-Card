@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { useSignIn } from '@clerk/clerk-expo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { KeyRound, ShieldCheck } from 'lucide-react-native';
+import { useSignInCodeVerification } from '@/lib/useSignInCodeVerification';
+import { VerificationCodeStep } from '@/components/auth/VerificationCodeStep';
 import { fonts } from '@/lib/theme';
 import { clerkMessage } from '@/lib/useGoogleSignIn';
 import {
@@ -21,7 +23,9 @@ type Step = 'request' | 'reset';
  */
 export default function ForgotPasswordScreen() {
     const router = useRouter();
-    const { isLoaded, signIn, setActive } = useSignIn();
+    const { isLoaded, signIn } = useSignIn();
+    const verification = useSignInCodeVerification();
+    const inFlight = useRef(false);
     const [step, setStep] = useState<Step>('request');
     const params = useLocalSearchParams<{ email?: string }>();
     const [email, setEmail] = useState(typeof params.email === 'string' ? params.email : '');
@@ -31,7 +35,8 @@ export default function ForgotPasswordScreen() {
     const [loading, setLoading] = useState(false);
 
     const requestCode = async () => {
-        if (!isLoaded || !signIn) return;
+        if (!isLoaded || !signIn || !email.trim() || inFlight.current) return;
+        inFlight.current = true;
         setLoading(true);
         setError(null);
         try {
@@ -40,25 +45,31 @@ export default function ForgotPasswordScreen() {
         } catch (err) {
             setError(clerkMessage(err, { form_identifier_not_found: 'No account uses this email address.' }, 'We couldn’t send a code. Please try again.'));
         } finally {
+            inFlight.current = false;
             setLoading(false);
         }
     };
 
     const resetPassword = async () => {
-        if (!isLoaded || !signIn) return;
+        if (!isLoaded || !signIn || inFlight.current || code.length !== CODE_LENGTH) return;
         if (password.length < MIN_PASSWORD) { setError(`Use at least ${MIN_PASSWORD} characters.`); return; }
+        inFlight.current = true;
         setLoading(true);
         setError(null);
         try {
-            const attempt = await signIn.attemptFirstFactor({ strategy: 'reset_password_email_code', code });
+            // A rejected password can be corrected without reusing the consumed code.
+            const attempt = signIn.status === 'needs_new_password'
+                ? signIn
+                : await signIn.attemptFirstFactor({ strategy: 'reset_password_email_code', code });
             const result = attempt.status === 'needs_new_password'
-                ? await signIn.resetPassword({ password, signOutOfOtherSessions: true })
+                ? await attempt.resetPassword({ password, signOutOfOtherSessions: true })
                 : attempt;
-            if (result.status === 'complete') {
-                await setActive({ session: result.createdSessionId });
+            if (result.status !== 'needs_first_factor' && await verification.continueSignIn(result) !== 'unsupported') {
+                setCode('');
+                setPassword('');
                 return;
             }
-            setError('We couldn’t finish resetting your password. Request a new code and try again.');
+            setError('We couldn’t complete sign-in. Try signing in with your password or finish verification on the web.');
         } catch (err) {
             setError(clerkMessage(err, {
                 form_code_incorrect: 'That code is wrong or has expired.',
@@ -66,11 +77,23 @@ export default function ForgotPasswordScreen() {
                 form_password_length_too_short: `Use at least ${MIN_PASSWORD} characters.`,
             }, 'We couldn’t reset your password. Please try again.'));
         } finally {
+            inFlight.current = false;
             setLoading(false);
         }
     };
 
+    if (verification.pending) {
+        return (
+            <AuthShell title="Verify your sign-in">
+                <VerificationCodeStep pending={verification.pending} cooldown={verification.cooldown}
+                    onVerify={verification.verifyCode} onResend={verification.resendCode}
+                    onBack={() => router.replace('/(auth)/sign-in')} />
+            </AuthShell>
+        );
+    }
+
     const backToRequest = () => {
+        if (inFlight.current) return;
         setStep('request');
         setCode('');
         setPassword('');
@@ -91,6 +114,7 @@ export default function ForgotPasswordScreen() {
                     <AuthField
                         label="Email address"
                         value={email}
+                        editable={!loading}
                         onChangeText={setEmail}
                         placeholder="you@school.com"
                         keyboardType="email-address"
@@ -117,7 +141,7 @@ export default function ForgotPasswordScreen() {
                         maxLength={CODE_LENGTH}
                         placeholder="123456"
                         autoFocus
-                        hint="It can take a minute to arrive. Check your spam folder too."
+                        hint="Use the most recent Skulbase email. Saving a password signs you out on other devices."
                     />
                     <AuthField
                         label="New password"

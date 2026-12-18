@@ -43,6 +43,13 @@ export default function SignInScreen() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    const [googleHelp, setGoogleHelp] = useState(false);
+    const recover = () => {
+        if (loading || google.loading) return;
+        const address = identifier.trim();
+        router.push({ pathname: '/(auth)/forgot-password', params: address.includes('@') ? { email: address } : {} });
+    };
+
     const handleSignIn = useCallback(async () => {
         if (!isLoaded || !signIn || loading || google.loading) return;
         setError(null);
@@ -110,11 +117,21 @@ export default function SignInScreen() {
                         placeholder="Enter your password"
                         returnKeyType="go"
                         onSubmitEditing={() => { if (canSubmit) void handleSignIn(); }}
-                        hint={<AuthLink label="Forgot password?" onPress={() => router.push('/(auth)/forgot-password')} />}
+                        hint={<AuthLink label="Forgot password?" onPress={recover} />}
                     />
                     <AuthPrimaryButton label="Sign In" icon={LogIn} onPress={() => void handleSignIn()} loading={loading} disabled={!canSubmit || google.loading} />
                     <AuthDivider />
-                    <GoogleButton onPress={() => { setError(null); void google.start(); }} loading={google.loading} disabled={loading} />
+                    <GoogleButton onPress={() => { setError(null); void google.start(); }} loading={google.loading} disabled={!isLoaded || loading} />
+                    {!google.loading && !loading && (
+                        <AuthFootnote>
+                            {googleHelp ? (
+                                <>If Google asks again, choose “Try another way” if offered. If codes stop arriving, pause requests. You can also sign in with your Skulbase password or{' '}
+                                    <AuthLink label="set one using your account email" onPress={recover} />.</>
+                            ) : (
+                                <AuthLink label="Trouble verifying with Google?" onPress={() => setGoogleHelp(true)} />
+                            )}
+                        </AuthFootnote>
+                    )}
                 </AuthStack>
             )}
         </AuthShell>

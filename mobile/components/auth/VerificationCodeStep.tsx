@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { ShieldCheck } from 'lucide-react-native';
 import { fonts } from '@/lib/theme';
@@ -23,33 +23,32 @@ interface VerificationCodeStepProps {
  */
 export function VerificationCodeStep({ pending, cooldown, onVerify, onResend, onBack }: VerificationCodeStepProps) {
     const [code, setCode] = useState('');
+    const inFlight = useRef(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
 
-    const verify = async () => {
+    const submit = async (resend: boolean) => {
+        if (inFlight.current || (resend ? cooldown > 0 : code.length !== CODE_LENGTH)) return;
+        inFlight.current = true;
         setError(null);
         setNotice(null);
         setBusy(true);
         try {
-            if (await onVerify(code)) { setCode(''); setNotice(null); }
-            else setError('Verification could not be completed. Request a new code and try again.');
+            if (resend) {
+                await onResend();
+                setCode('');
+                setNotice('A new code is on its way.');
+            } else if (await onVerify(code)) {
+                setCode('');
+            } else {
+                setError('Verification is incomplete. Check the latest code or use another sign-in method.');
+            }
         } catch (err) {
             setError(describeCodeError(err));
         } finally {
+            inFlight.current = false;
             setBusy(false);
-        }
-    };
-
-    const resend = async () => {
-        setError(null);
-        setNotice(null);
-        try {
-            await onResend();
-            setCode('');
-            setNotice('A new code is on its way.');
-        } catch (err) {
-            setError(describeCodeError(err));
         }
     };
 
@@ -72,11 +71,11 @@ export function VerificationCodeStep({ pending, cooldown, onVerify, onResend, on
                 placeholder="123456"
                 hint={notice ?? undefined}
             />
-            <AuthPrimaryButton label="Verify and continue" icon={ShieldCheck} onPress={() => void verify()} loading={busy} disabled={code.length !== CODE_LENGTH} />
+            <AuthPrimaryButton label="Verify and continue" icon={ShieldCheck} onPress={() => void submit(false)} loading={busy} disabled={code.length !== CODE_LENGTH} />
             <AuthFootnote>
-                <AuthLink label="Back" onPress={onBack} />
+                {busy ? 'Please wait…' : <AuthLink label="Back" onPress={onBack} />}
                 {'   ·   '}
-                {cooldown > 0 ? `Resend code in ${cooldown}s` : <AuthLink label="Resend code" onPress={() => void resend()} />}
+                {busy ? null : cooldown > 0 ? `Resend code in ${cooldown}s` : <AuthLink label="Resend code" onPress={() => void submit(true)} />}
             </AuthFootnote>
         </AuthStack>
     );

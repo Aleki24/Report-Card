@@ -262,8 +262,8 @@ export function LinkRow({ label, desc, icon: Icon, hue, href, last }: { label: s
         <Pressable onPress={() => router.push(href)} style={({ pressed }) => [styles.linkRow, !last && styles.linkRowBorder, pressed && { backgroundColor: colors.elevated }]} accessibilityRole="link">
             <View style={[styles.linkIcon, { backgroundColor: tones[hue].bg }]}><Icon size={16} color={tones[hue].fg} /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.linkLabel} numberOfLines={1}>{label}</Text>
-                <Text style={styles.linkDesc} numberOfLines={1}>{desc}</Text>
+                <Text style={styles.linkLabel}>{label}</Text>
+                <Text style={styles.linkDesc}>{desc}</Text>
             </View>
             <ArrowRight size={14} color={colors.muted} />
         </Pressable>

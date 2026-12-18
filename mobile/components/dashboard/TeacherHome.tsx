@@ -28,8 +28,8 @@ const QUICK_LINKS: Record<Variant, readonly { label: string; desc: string; href:
     ],
     subject: [
         { label: 'Enter or correct marks', desc: 'Type, fix or remove marks', href: '/staff/exams', icon: PenLine },
-        { label: 'Results', desc: 'Review your own papers and averages', href: '/staff/exams?tab=results', icon: FEATURE_ICONS.results },
-        { label: 'Release results', desc: 'Let learners see their marks', href: '/staff/exams?tab=publish', icon: Send },
+        { label: 'Results', desc: 'Your scores and averages', href: '/staff/exams?tab=results', icon: FEATURE_ICONS.results },
+        { label: 'Release results', desc: 'Share marks with learners', href: '/staff/exams?tab=publish', icon: Send },
         { label: 'Assignments', desc: 'Set work for your classes', href: '/staff/assignments', icon: FEATURE_ICONS.assignments },
         { label: 'Announcements', desc: 'Post to your classes', href: '/staff/announcements', icon: Megaphone },
     ],

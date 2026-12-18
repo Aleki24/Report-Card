@@ -1,4 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { AppState, Platform } from 'react-native';
+import { waitForGoogle } from './googleSession';
 import { isClerkAPIResponseError, useSSO } from '@clerk/clerk-expo';
 import { completeGoogleProfile } from './googleRegistration';
 import * as AuthSession from 'expo-auth-session';
@@ -34,7 +36,7 @@ export function clerkMessage(err: unknown, byCode: Readonly<Record<string, strin
     return networkMessage(err) ?? (err instanceof Error ? err.message : fallback);
 }
 
-/** The browser may never return after Android suspends a custom tab. */
+/** Bound network calls after the browser has returned. */
 async function bounded<T>(promise: Promise<T>, ms: number): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -46,22 +48,29 @@ async function bounded<T>(promise: Promise<T>, ms: number): Promise<T> {
     }
 }
 
+// Expo shares one browser redirect listener across login, signup and activation.
+let googleInProgress = false;
+
 /** Keep the screen that started Google visible so it can handle verification and errors. */
 export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVerification>) {
     const { startSSOFlow } = useSSO();
     const { continueSignIn, verifySignUpEmail } = verification;
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const running = useRef(false);
 
     /** True for an activated session or an outstanding verification challenge. */
     const start = useCallback(async (inviteUsername?: string): Promise<boolean> => {
-        if (running.current) return false;
-        running.current = true;
+        if (googleInProgress) return false;
+        googleInProgress = true;
         setError(null);
         setLoading(true);
         try {
-            const result = await bounded(startSSOFlow({ strategy: 'oauth_google', redirectUrl: SSO_REDIRECT_URL }), 120_000);
+            const result = await waitForGoogle(startSSOFlow({
+                strategy: 'oauth_google',
+                redirectUrl: SSO_REDIRECT_URL,
+                // Keep the tab accessible when switching to a Google prompt or SMS.
+                authSessionOptions: { showInRecents: true },
+            }), Platform.OS === 'android' ? AppState : undefined);
             const { authSessionResult, createdSessionId, setActive, signIn } = result;
             if (createdSessionId && setActive) {
                 await bounded(setActive({ session: createdSessionId }), 30_000);
@@ -101,7 +110,7 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
             setError(describeAuthError(err, 'Google sign-in failed.'));
             return false;
         } finally {
-            running.current = false;
+            googleInProgress = false;
             setLoading(false);
         }
     }, [startSSOFlow, continueSignIn, verifySignUpEmail]);
