@@ -1,4 +1,6 @@
+import { canJoinSchool, validInviteTarget } from '@/lib/school-identity';
 import { NextRequest, NextResponse } from 'next/server';
+import { escapeLikePattern } from '@/lib/postgrest';
 import { auth } from '@clerk/nextjs/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
 import { createClerkClient } from '@clerk/nextjs/server';
@@ -55,7 +57,7 @@ export async function POST(request: NextRequest) {
         // 2. Get the pending user
         const { data: user, error: userError } = await supabaseAdmin
             .from('users')
-            .select('id, first_name, last_name, username, email, role, school_id')
+            .select('id, first_name, last_name, username, email, role, school_id, is_active, phone, job_title')
             .eq('id', invite.user_id)
             .maybeSingle();
 
@@ -63,7 +65,25 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'User account not found.' }, { status: 404 });
         }
 
+        if (!validInviteTarget(invite, user)) {
+            return NextResponse.json({ error: 'This code no longer matches the account. Ask your school for a new code. Use password reset for an existing login.' }, { status: 409 });
+        }
+        const { data: currentUser, error: profileError } = await supabaseAdmin.from('users')
+            .select('role, school_id, is_active').eq('id', clerk_user_id).maybeSingle();
+        if (profileError) throw profileError;
+        if (currentUser && !canJoinSchool(currentUser, invite.school_id)) {
+            return NextResponse.json({ error: 'This login already belongs to a school or has been disabled. Sign out and use the account invited by this school.' }, { status: 409 });
+        }
+
         const finalUsername = customUsername?.trim() || user.username;
+
+        if (!finalUsername || !/^[a-zA-Z0-9._-]{3,64}$/.test(finalUsername)) {
+            return NextResponse.json({ error: 'Use the suggested username or enter 3 to 64 letters, numbers, dots, dashes or underscores.' }, { status: 400 });
+        }
+        const { data: matches, error: lookupError } = await supabaseAdmin.from('users').select('id')
+            .ilike('username', escapeLikePattern(finalUsername)).neq('id', user.id).neq('id', clerk_user_id).limit(1);
+        if (lookupError) throw lookupError;
+        if (matches?.length) return NextResponse.json({ error: 'That sign-in username is in use. Keep the suggested username or add digits.' }, { status: 409 });
 
         // 3. Update the Clerk user's metadata to include role and school
         const clerkClient = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
@@ -76,9 +96,9 @@ export async function POST(request: NextRequest) {
                     school_id: user.school_id
                 }
             });
-        } catch (clerkErr: any) {
+        } catch (clerkErr) {
             console.error('Failed to update Clerk user:', clerkErr);
-            const msg = clerkErr.errors?.[0]?.message || 'Failed to update account metadata.';
+            const msg = (clerkErr as { errors?: { message?: string }[] }).errors?.[0]?.message || 'Failed to update account metadata.';
             return NextResponse.json({ error: msg }, { status: 400 });
         }
 
@@ -120,6 +140,8 @@ export async function POST(request: NextRequest) {
             id: clerk_user_id,
             first_name: user.first_name,
             last_name: user.last_name,
+            phone: user.phone,
+            job_title: user.job_title,
             email: clerkEmail,
             username: finalUsername,
             role: user.role,

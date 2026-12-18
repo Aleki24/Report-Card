@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from 'react';
+import { accessAction, memberIdentity } from '@/lib/account-access';
 import { toast } from 'sonner';
 import { Briefcase, GraduationCap, Pencil, Upload, Users, UserX } from 'lucide-react';
 import { DataTable, FormField, FormGrid, InputField, Modal, StatFilterTile, type DataTableColumn } from '@/components/ui';
@@ -151,7 +152,7 @@ export function StaffSection() {
           <UserAvatar firstName={t.profile.first_name} lastName={t.profile.last_name} role={t.profile.role} imageUrl={t.profile.avatar_url} />
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold">{staffName(t)}</div>
-            <div className="truncate text-xs text-muted-foreground">{t.profile.role === 'STAFF' ? (t.profile.job_title || 'Staff member') : (t.profile.email || t.profile.phone || '—')}</div>
+            <div className="truncate text-xs text-muted-foreground">{memberIdentity(staffAsUser(t)) || t.profile.job_title || '—'}</div>
           </div>
         </div>
       ),
@@ -159,7 +160,7 @@ export function StaffSection() {
     { key: 'role', header: 'Role', render: t => <RoleBadge role={t.profile.role} /> },
     { key: 'subjects', header: 'Subjects', hideOnMobile: true, render: t => <span className="line-clamp-2 text-sm text-muted-foreground">{t.subjects || '—'}</span> },
     { key: 'classes', header: 'Classes', hideOnMobile: true, className: 'hidden lg:table-cell', render: t => <span className="line-clamp-2 text-sm text-muted-foreground">{t.classes || '—'}</span> },
-    { key: 'status', header: 'Status', render: t => <StatusBadge active={t.profile.is_active} /> },
+    { key: 'status', header: 'Status', render: t => <StatusBadge active={t.profile.is_active} label={accessAction(staffAsUser(t)).status} /> },
   ];
 
   const tiles = [

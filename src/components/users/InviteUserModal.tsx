@@ -17,7 +17,6 @@ interface InviteUserModalProps {
   formPhone: string; setFormPhone: (v: string) => void;
   formRole: UserRole; setFormRole: (v: UserRole) => void;
   formJobTitle: string; setFormJobTitle: (v: string) => void;
-  formSequenceNumber: number; setFormSequenceNumber: (v: number) => void;
   formAdmissionNumber: string; setFormAdmissionNumber: (v: string) => void;
   formGradeStreamId: string; setFormGradeStreamId: (v: string) => void;
   formAcademicLevelId: string; setFormAcademicLevelId: (v: string) => void;
@@ -51,11 +50,7 @@ export function InviteUserModal(props: InviteUserModalProps) {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-5 mb-5">
           <div><label htmlFor={`${uid}-2`} className="block text-xs text-muted-foreground mb-2">Phone Number *</label><input id={`${uid}-2`} className="input-field w-full" type="tel" value={props.formPhone} onChange={e => props.setFormPhone(e.target.value)} placeholder="e.g. 0712345678" required /></div>
-          <div>
-            <label htmlFor={`${uid}-3`} className="block text-xs text-muted-foreground mb-2">Sequence # *</label>
-            <input id={`${uid}-3`} className="input-field w-full" type="number" min="1" value={props.formSequenceNumber} onChange={e => props.setFormSequenceNumber(parseInt(e.target.value) || 1)} required />
-            <p className="text-[10px] text-muted-foreground mt-1">Increment for same-name users</p>
-          </div>
+          <p className="self-center rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">Names can repeat. Skulbase creates a unique username and shows it with the invite code.</p>
         </div>
 
         <div className="mb-4">

@@ -1,9 +1,10 @@
+import { validInviteTarget } from '@/lib/school-identity';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
 import { createClerkClient } from '@clerk/nextjs/server';
 import { isClerkAPIResponseError } from '@clerk/nextjs/errors';
 import { rateLimitShared } from '@/lib/rate-limit';
-import { placeholderEmailFor } from '@/lib/placeholder-email';
+import { escapeLikePattern } from '@/lib/postgrest';
 import { createSignInTicket } from '@/lib/sign-in-ticket';
 import { isPlatformOwnerEmail } from '@/lib/school-approval';
 import { moveUserLinks } from '@/lib/platform/user-links';
@@ -68,12 +69,16 @@ export async function POST(request: NextRequest) {
         // 2. Get the user associated with this invite code
         const { data: user, error: userError } = await supabaseAdmin
             .from('users')
-            .select('id, first_name, last_name, username, email, role, school_id')
+            .select('id, first_name, last_name, username, email, role, school_id, is_active, phone, job_title')
             .eq('id', invite.user_id)
             .maybeSingle();
 
         if (userError || !user) {
             return NextResponse.json({ error: 'User account not found. Contact your administrator.' }, { status: 404 });
+        }
+
+        if (!validInviteTarget(invite, user, true)) {
+            return NextResponse.json({ error: 'This code no longer matches the account. Ask your school for a new code. Use password reset for an existing login.' }, { status: 409 });
         }
 
         const clerkClient = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
@@ -83,12 +88,8 @@ export async function POST(request: NextRequest) {
         // those the code must set a new password on the existing Clerk user —
         // creating a second Clerk account would be rejected as a duplicate
         // username/email, making reset codes unusable.
-        let existingClerkUser = null;
-        try {
-            existingClerkUser = await clerkClient.users.getUser(user.id);
-        } catch {
-            // No Clerk account for this ID — first-time activation.
-        }
+        // A failed provider lookup must never turn a reset into a new account.
+        const existingClerkUser = user.id.startsWith('user_');
 
         // ── STEP 1: Verify only — return user info for the form ──
         if (verify_only) {
@@ -107,7 +108,7 @@ export async function POST(request: NextRequest) {
         }
 
         // Use custom username if provided, otherwise keep the generated one
-        const finalUsername = customUsername?.trim() || user.username;
+        const finalUsername = customUsername?.trim() || user.username || '';
 
         // Validate username format
         if (finalUsername.length < 3) {
@@ -119,15 +120,16 @@ export async function POST(request: NextRequest) {
 
         // If username was changed, check it's not taken
         if (finalUsername !== user.username) {
-            const { data: existingUser } = await supabaseAdmin
+            const { data: existingUser, error: lookupError } = await supabaseAdmin
                 .from('users')
                 .select('id')
-                .eq('username', finalUsername)
+                .ilike('username', escapeLikePattern(finalUsername))
                 .neq('id', user.id)
                 .maybeSingle();
 
+            if (lookupError) throw lookupError;
             if (existingUser) {
-                return NextResponse.json({ error: 'That username is already taken. Please choose a different one.' }, { status: 409 });
+                return NextResponse.json({ error: 'That sign-in username is in use. Keep the suggested username or add digits. Your real name can stay the same.' }, { status: 409 });
             }
         }
 
@@ -165,15 +167,10 @@ export async function POST(request: NextRequest) {
         }
 
         // ── First-time activation ──
-        // Get school name for the email
-        const { data: school } = await supabaseAdmin
-            .from('schools')
-            .select('name')
-            .eq('id', user.school_id)
-            .maybeSingle();
-
-        // Use provided email or generate placeholder
-        const userEmail = email?.trim() || placeholderEmailFor(finalUsername, school?.name);
+        const userEmail = email?.trim() || user.email;
+        if (email?.trim() && (userEmail.toLowerCase().endsWith('.local'))) {
+            return NextResponse.json({ error: 'Enter your real email address or leave it blank.' }, { status: 400 });
+        }
         // An address typed here is never proven; the platform owner's must not be claimable.
         if (isPlatformOwnerEmail(userEmail)) {
             return NextResponse.json({ error: 'That email address can’t be used here. Use your own email, or leave it empty.' }, { status: 400 });
@@ -249,6 +246,8 @@ export async function POST(request: NextRequest) {
             id: clerkUserId,
             first_name: user.first_name,
             last_name: user.last_name,
+            phone: user.phone,
+            job_title: user.job_title,
             email: userEmail,
             username: finalUsername,
             role: user.role,

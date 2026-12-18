@@ -91,7 +91,6 @@ export default function UsersPage() {
           formPhone={h.formPhone} setFormPhone={h.setFormPhone}
           formRole={h.formRole} setFormRole={h.setFormRole}
           formJobTitle={h.formJobTitle} setFormJobTitle={h.setFormJobTitle}
-          formSequenceNumber={h.formSequenceNumber} setFormSequenceNumber={h.setFormSequenceNumber}
           formAdmissionNumber={h.formAdmissionNumber} setFormAdmissionNumber={h.setFormAdmissionNumber}
           formGradeStreamId={h.formGradeStreamId} setFormGradeStreamId={h.setFormGradeStreamId}
           formAcademicLevelId={h.formAcademicLevelId} setFormAcademicLevelId={h.setFormAcademicLevelId}
@@ -113,7 +112,7 @@ export default function UsersPage() {
           editPhone={h.editPhone} setEditPhone={h.setEditPhone}
           editRole={h.editRole} setEditRole={h.setEditRole}
           editJobTitle={h.editJobTitle} setEditJobTitle={h.setEditJobTitle}
-          editIsActive={h.editIsActive} setEditIsActive={h.setEditIsActive}
+          onAccessChanged={() => { h.setShowEditModal(false); void h.refreshUsers(); }}
           editClassTeacherStreamId={h.editClassTeacherStreamId} setEditClassTeacherStreamId={h.setEditClassTeacherStreamId}
           editSubjectTeacherSubjects={h.editSubjectTeacherSubjects} setEditSubjectTeacherSubjects={h.setEditSubjectTeacherSubjects}
           gradeStreams={h.gradeStreams} subjects={h.subjects} grades={h.grades}

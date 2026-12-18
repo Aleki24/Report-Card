@@ -226,7 +226,7 @@ export const inviteUserSchema = z.object({
     last_name: z.string().trim().min(1, 'Last name is required').max(100),
     phone: z.string().trim().min(1, 'Phone is required').max(20),
     role: z.enum(['STUDENT', 'CLASS_TEACHER', 'SUBJECT_TEACHER', 'ADMIN', 'STAFF']),
-    sequence_number: z.number().int().min(1).max(99999),
+    sequence_number: z.number().int().min(1).max(99999).default(1),
     admission_number: z.string().trim().max(50).optional(),
     grade_stream_id: z.string().uuid('Invalid stream ID').optional(),
     academic_level_id: z.string().uuid('Invalid academic level ID').optional(),

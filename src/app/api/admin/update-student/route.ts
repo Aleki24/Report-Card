@@ -1,3 +1,4 @@
+import { admissionInUse, DUPLICATE_ADMISSION } from '@/lib/school-identity';
 import { NextRequest, NextResponse } from 'next/server';
 import { revokeInviteCodes } from '@/lib/invite-codes';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
@@ -114,7 +115,9 @@ export async function PATCH(request: NextRequest) {
         if (first_name !== undefined) userUpdates.first_name = first_name?.trim() || null;
         if (last_name !== undefined) userUpdates.last_name = last_name?.trim() || null;
         if (admission_number !== undefined) {
-            // Need to update the students table admission_number
+            if (admission_number?.trim() && await admissionInUse(supabaseAdmin, profile.school_id, admission_number, student_id)) {
+                return NextResponse.json({ error: DUPLICATE_ADMISSION }, { status: 409 });
+            }
             studentUpdates.admission_number = admission_number?.trim() || null;
         }
 
@@ -142,7 +145,8 @@ export async function PATCH(request: NextRequest) {
                 .eq('id', student_id);
 
             if (studentError) {
-                return NextResponse.json({ error: `Update failed: ${studentError.message}` }, { status: 400 });
+                if (studentError.code === '23505') return NextResponse.json({ error: DUPLICATE_ADMISSION }, { status: 409 });
+                return NextResponse.json({ error: 'Could not update the student. Check the class and admission number.' }, { status: 400 });
             }
             // A learner who left (transferred, graduated, deactivated) can no
             // longer activate with a code sent while they were enrolled.

@@ -1,3 +1,4 @@
+import { canJoinSchool, validInviteTarget } from '@/lib/school-identity';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
 import { auth, createClerkClient } from '@clerk/nextjs/server';
@@ -29,12 +30,12 @@ export async function POST(request: NextRequest) {
     // 1. Verify current user exists and is PENDING
     const { data: currentUser, error: currentUserError } = await supabaseAdmin
       .from('users')
-      .select('id, role')
+      .select('id, role, school_id, is_active')
       .eq('id', userId)
       .maybeSingle();
 
     if (currentUserError || !currentUser || currentUser.role !== 'PENDING') {
-      return NextResponse.json({ error: 'Invalid user state or already assigned a role' }, { status: 403 });
+      return NextResponse.json({ error: 'This account is already set up. Sign out and use the login intended for this invitation.' }, { status: 403 });
     }
 
     // 2. Look up the invite code in the new invite_codes table
@@ -59,12 +60,19 @@ export async function POST(request: NextRequest) {
     // 3. Get the pending user record created by the admin
     const { data: pendingUser, error: pendingUserError } = await supabaseAdmin
         .from('users')
-        .select('id, first_name, last_name, username, email, role, school_id')
+        .select('id, first_name, last_name, username, email, role, school_id, is_active, phone, job_title')
         .eq('id', invite.user_id)
         .maybeSingle();
 
     if (pendingUserError || !pendingUser) {
         return NextResponse.json({ error: 'User account not found for this invite code.' }, { status: 404 });
+    }
+
+    if (!validInviteTarget(invite, pendingUser)) {
+        return NextResponse.json({ error: 'This code no longer matches the account. Ask your school for a new code. Use password reset for an existing login.' }, { status: 409 });
+    }
+    if (!canJoinSchool(currentUser, invite.school_id)) {
+        return NextResponse.json({ error: 'This login already belongs to a school or has been disabled. Sign out and use the account invited by this school.' }, { status: 409 });
     }
 
     // 4. Swap user IDs in database.
@@ -111,7 +119,7 @@ export async function POST(request: NextRequest) {
 
             if (swapErr || !swapped || swapped.length === 0) {
                 console.error('[join] students id-swap failed', { oldUserId, userId, swapErr });
-                await supabaseAdmin.from('users').update({ school_id: null }).eq('id', userId);
+                await supabaseAdmin.from('users').update({ school_id: currentUser.school_id }).eq('id', userId);
                 return NextResponse.json({ error: 'Failed to link your student record. Please contact your school admin.' }, { status: 500 });
             }
         }
@@ -180,6 +188,8 @@ export async function POST(request: NextRequest) {
     const { error: updateErr } = await supabaseAdmin.from('users').update({
         first_name: pendingUser.first_name,
         last_name: pendingUser.last_name,
+        phone: pendingUser.phone,
+        job_title: pendingUser.job_title,
         username: pendingUser.username,
         role: pendingUser.role,
         school_id: pendingUser.school_id,
@@ -222,9 +232,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, message: 'Successfully joined school!' });
 
-  } catch (err: any) {
+  } catch (err) {
     console.error('Join Error:', err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: 'Could not join the school. Please try again.' }, { status: 500 });
   }
 }
-

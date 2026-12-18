@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { auth, createClerkClient } from '@clerk/nextjs/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
 import { ASSIGNABLE_ROLES, isRoleIn } from '@/lib/roles';
 import { getCurrentAcademicYearId } from '@/lib/auth-server';
 import { assertInSchool, errorResponse } from '@/lib/platform/access';
 import { revokeInviteCodes } from '@/lib/invite-codes';
+import { accessAction } from '@/lib/account-access';
+import { normalizeMpesaPhone } from '@/lib/phone';
 import { isUuid } from '@/lib/postgrest';
 import { classTeacherReplaceQuestion, classTeacherReplaceResponse, setClassTeacher } from '@/lib/class-teacher-server';
 
@@ -52,7 +54,6 @@ export async function PUT(request: NextRequest) {
             class_teacher_grade_stream_id,   // string | null | undefined
             subject_teacher_subjects,         // { subject_id, grade_id }[] | undefined
             is_also_subject_teacher,          // boolean (for class teachers who also teach subjects)
-            is_class_teacher,                 // boolean (for subject teachers who are also class teachers)
             replace_class_teacher,            // boolean: go ahead when the class change replaces someone
         } = body;
 
@@ -63,12 +64,35 @@ export async function PUT(request: NextRequest) {
         // Verify the target user belongs to the same school
         const { data: targetUser } = await supabase
             .from('users')
-            .select('id, school_id, role')
+            .select('id, school_id, role, is_active, first_name, last_name')
             .eq('id', user_id)
             .maybeSingle();
 
         if (!targetUser || targetUser.school_id !== adminProfile.school_id) {
             return NextResponse.json({ error: 'User not found in your school' }, { status: 404 });
+        }
+
+        // Access changes are independent of a profile edit. A stale edit must
+        // never restore a departed staff member or rewrite their assignments.
+        if (body.access_action !== undefined) {
+            if (user_id === userId) return NextResponse.json({ error: 'Ask another admin to change your access.' }, { status: 400 });
+            const expected = accessAction(targetUser).action;
+            if (body.access_action !== expected) return NextResponse.json({ error: 'Access changed. Refresh Users before continuing.' }, { status: 409 });
+            const restoring = expected === 'restore';
+            if (restoring) await revokeInviteCodes(supabase, user_id);
+            const { data: changed, error } = await supabase.from('users')
+                .update({ is_active: restoring }).eq('id', user_id).eq('school_id', adminProfile.school_id)
+                .eq('is_active', targetUser.is_active).select('id').maybeSingle();
+            if (error) throw error;
+            if (!changed) return NextResponse.json({ error: 'Account changed. Refresh Users.' }, { status: 409 });
+            if (!restoring) await stopSessions(supabase, user_id);
+            return NextResponse.json({ success: true });
+        }
+        if (is_active !== undefined && typeof is_active !== 'boolean') {
+            return NextResponse.json({ error: 'Invalid access status.' }, { status: 400 });
+        }
+        if (is_active === true && !targetUser.is_active) {
+            return NextResponse.json({ error: 'Use Restore access for an existing login or send a fresh invite to a new user.' }, { status: 409 });
         }
 
         if (role !== undefined && !isRoleIn(role, ASSIGNABLE_ROLES)) {
@@ -129,9 +153,12 @@ export async function PUT(request: NextRequest) {
         const updates: Record<string, string | boolean | null> = {};
         if (first_name !== undefined) updates.first_name = first_name.trim();
         if (last_name !== undefined) updates.last_name = last_name.trim();
-        if (phone !== undefined) updates.phone = phone.trim();
+        if (phone !== undefined) {
+            if (typeof phone !== 'string') return NextResponse.json({ error: 'Enter a phone number or leave it blank.' }, { status: 400 });
+            updates.phone = normalizeMpesaPhone(phone) ?? phone.trim();
+        }
         if (role !== undefined) updates.role = role;
-        if (is_active !== undefined) updates.is_active = is_active;
+        if (is_active === false && targetUser.is_active) updates.is_active = false;
         // job_title only applies to non-teaching STAFF; clear it for any other role
         // so a role change (e.g. STAFF → Teacher) doesn't leave a stale title behind.
         if (role !== undefined) updates.job_title = role === 'STAFF' ? (job_title || null) : null;
@@ -142,13 +169,14 @@ export async function PUT(request: NextRequest) {
             const { error } = await supabase
                 .from('users')
                 .update(updates)
-                .eq('id', user_id);
+                .eq('id', user_id).eq('school_id', adminProfile.school_id);
 
             if (error) {
-                return NextResponse.json({ error: error.message }, { status: 400 });
+                return NextResponse.json({ error: 'Could not save this profile. Check the details and try again.' }, { status: 400 });
             }
         }
-        if (is_active === false) await revokeInviteCodes(supabase, user_id);
+        if (updates.is_active === false) await stopSessions(supabase, user_id);
+        else if (role && role !== targetUser.role) await revokeInviteCodes(supabase, user_id);
 
         // A role that does not teach leaves this year's class and subjects.
         // Earlier years stay: they name the teacher on those report cards.
@@ -214,11 +242,12 @@ export async function PUT(request: NextRequest) {
             if (validSubjects.length > 0) {
                 // Create subject_teachers record if it doesn't exist
                 if (!stRecord) {
-                    const { data: newSt } = await supabase
+                    const { data: newSt, error: newStError } = await supabase
                         .from('subject_teachers')
                         .insert({ user_id })
                         .select('id')
                         .single();
+                    if (newStError || !newSt) throw newStError ?? new Error('Could not save teacher.');
                     stRecord = newSt;
                 }
 
@@ -266,5 +295,18 @@ export async function PUT(request: NextRequest) {
         return NextResponse.json({ success: true });
     } catch (err: unknown) {
         return errorResponse('update-user', err);
+    }
+}
+
+async function stopSessions(db: ReturnType<typeof createSupabaseAdmin>, id: string) {
+    await revokeInviteCodes(db, id);
+    if (!id.startsWith('user_')) return;
+    // Access is already blocked in the database, including if Clerk is unavailable.
+    try {
+        const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
+        const { data } = await clerk.sessions.getSessionList({ userId: id, status: 'active', limit: 100 });
+        await Promise.all(data.map(session => clerk.sessions.revokeSession(session.id)));
+    } catch {
+        console.warn('Access stopped. Clerk session cleanup could not be confirmed.');
     }
 }
