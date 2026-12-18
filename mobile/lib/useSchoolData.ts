@@ -11,8 +11,8 @@ import type { AcademicStructure, AcademicYear, ExamSlot, GradeStream, Term } fro
  * same lists (terms, classes, the academic structure) fetch them one way.
  */
 
-export function useTerms() {
-    const query = useApiQuery<Term[]>('/api/school/data?type=terms');
+export function useTerms(teaching = false) {
+    const query = useApiQuery<Term[]>(teaching ? '/api/school/data?type=terms&teaching=1' : '/api/school/data?type=terms', { private: teaching });
     const terms = useMemo(() => query.data ?? [], [query.data]);
     const activeTermId = useMemo(() => findActiveTermId(terms), [terms]);
     return { ...query, terms, activeTermId };
@@ -55,6 +55,7 @@ export function useAcademicStructure() {
 }
 
 export interface ExamFilters {
+    mine?: string;
     term_id?: string | null;
     exam_type?: string | null;
     stream_id?: string | null;
@@ -65,7 +66,7 @@ export interface ExamFilters {
 /** Exam slots the caller may see (teachers get only the ones they can mark). */
 export function useExams(filters: ExamFilters | null) {
     const path = filters && filters.term_id !== '' ? withQuery('/api/school/exams', { ...filters }) : null;
-    const query = useApiQuery<ExamSlot[]>(path);
+    const query = useApiQuery<ExamSlot[]>(path, { private: !!filters?.mine });
     return { ...query, exams: query.data ?? [] };
 }
 

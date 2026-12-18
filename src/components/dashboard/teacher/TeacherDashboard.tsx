@@ -39,7 +39,7 @@ const QUICK_LINKS: Record<Variant, readonly QuickActionItem[]> = {
   ],
   subject: [
     { label: 'Enter or correct marks', desc: 'Type, fix or remove marks', href: '/dashboard/exams-marks', icon: PenLine },
-    { label: 'Results', desc: 'Broadsheet and subject averages', href: '/dashboard/exams-marks?tab=results', icon: FEATURE_ICONS.results },
+    { label: 'Results', desc: 'Review your own papers and averages', href: '/dashboard/exams-marks?tab=results', icon: FEATURE_ICONS.results },
     { label: 'Release results', desc: 'Let learners see their marks', href: '/dashboard/exams-marks?tab=publish', icon: Send },
     { label: 'Assignments', desc: 'Set work for your classes', href: '/dashboard/assignments', icon: FEATURE_ICONS.assignments },
     { label: 'Announcements', desc: 'Post to your classes', href: '/dashboard/announcements', icon: FEATURE_ICONS.announcements },
@@ -85,7 +85,7 @@ export default function TeacherDashboard({ variant }: { variant: Variant }) {
     })();
     // Marking progress is the slowest call; the page shows without it.
     (async () => {
-      const progress = await getJson<MarkingProgressResponse>('/api/school/teacher/marking');
+      const progress = await getJson<MarkingProgressResponse>(variant === 'subject' ? '/api/school/teacher/marking?mine=1' : '/api/school/teacher/marking');
       if (cancelled) return;
       setMarking(progress);
       setMarkingLoading(false);
@@ -151,7 +151,7 @@ export default function TeacherDashboard({ variant }: { variant: Variant }) {
           />
           <KpiTile
             title="Exams fully marked"
-            value={markingLoading ? '…' : `${progress.complete}/${progress.total}`}
+            value={markingLoading ? '…' : progress.total ? `${progress.complete}/${progress.total}` : '—'}
             icon={<CheckCircle2 size={17} />}
             hue="emerald"
             href="/dashboard/exams-marks"

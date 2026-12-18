@@ -230,7 +230,8 @@ export async function POST(request: NextRequest) {
   if (!termId || !gradeIds) return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
 
   const supabase = createSupabaseAdmin();
-  if (!(await schoolTerm(supabase, access.schoolId, termId))) return NextResponse.json({ error: 'Term not found' }, { status: 404 });
+  const requestedTerm = await schoolTerm(supabase, access.schoolId, termId);
+  if (!requestedTerm) return NextResponse.json({ error: 'Term not found' }, { status: 404 });
 
   // Only classes the teacher has exams in this term.
   const { data: exams, error: examsError } = await supabase
@@ -243,8 +244,8 @@ export async function POST(request: NextRequest) {
   let allowed = new Set((exams ?? []).map(e => e.grade_id as string));
   if (access.role !== 'ADMIN') {
     const { getTeacherPermissions, isExamVisibleToTeacher } = await import('@/lib/teacher-utils');
-    const perms = await getTeacherPermissions(access.userId);
-    allowed = new Set((exams ?? []).filter(e => isExamVisibleToTeacher(e, perms, access.userId)).map(e => e.grade_id as string));
+    const perms = await getTeacherPermissions(access.userId, requestedTerm.academicYearId);
+    allowed = new Set((exams ?? []).filter(e => isExamVisibleToTeacher(e, perms)).map(e => e.grade_id as string));
   }
   const rows = gradeIds.filter(id => allowed.has(id)).map(gradeId => ({ school_id: access.schoolId, term_id: termId, grade_id: gradeId, requested_by: access.userId }));
   if (rows.length === 0) return NextResponse.json({ error: 'You have no exams in those classes this term' }, { status: 403 });

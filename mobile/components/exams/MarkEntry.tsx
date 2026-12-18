@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApi } from '@/lib/api';
 import { examRosterUrl } from '@shared/marks/roster-url';
 import { useApiQuery } from '@/lib/useApiQuery';
+import { useCurrentUser } from '@/lib/UserContext';
 import { clearDraft, loadDraft, saveDraft } from '@/lib/drafts';
 import { compositePercentage, examTypeName, gradeFromPercentage, isMultiPaper, scalesForSubject } from '@/lib/academics';
 import { isAnytimeExamType } from '@shared/exam-types';
@@ -52,9 +53,10 @@ export function MarkEntry({ exam, structure }: { exam: ExamSlot; structure: Acad
     const { colors } = useTheme();
     const styles = useStyles();
     const api = useApi();
-    const draftKey = `marks-${exam.id}`;
+    const { profile } = useCurrentUser();
+    const draftKey = `marks-${profile?.school_id}-${profile?.id}-${exam.id}`;
 
-    const students = useApiQuery<StudentListItem[]>(examRosterUrl({ subjectId: exam.subject_id, gradeStreamId: exam.grade_stream_id, gradeId: exam.grade_id }));
+    const students = useApiQuery<StudentListItem[]>(examRosterUrl({ examId: exam.id, subjectId: exam.subject_id, gradeStreamId: exam.grade_stream_id, gradeId: exam.grade_id }));
     const marks = useApiQuery<ExamMark[]>(`/api/school/exam-marks?exam_id=${exam.id}`);
     const schemeQuery = useApiQuery<ExamPaperScheme | null>(`/api/school/exams/${exam.id}/components`);
     const scheme = isMultiPaper(schemeQuery.data) ? schemeQuery.data : null;

@@ -128,6 +128,8 @@ export function ManualEntryGrid({ examId, maxScore = 100, gradeId, gradeStreamId
     // Bumped on each save, so an open change history reloads.
     const [savedVersion, setSavedVersion] = useState(0);
     const { profile } = useAuth();
+    const scope = JSON.stringify([profile?.school_id, profile?.id]);
+    const draftId = scope + ':' + examId;
     const isAdmin = profile?.role === 'ADMIN';
 
     /* ── Loaded data ── */
@@ -205,7 +207,7 @@ export function ManualEntryGrid({ examId, maxScore = 100, gradeId, gradeStreamId
             try {
                 const [structureRes, studentsRes, savedResult] = await Promise.all([
                     fetch('/api/admin/academic-structure', { cache: 'no-store' }),
-                    fetch(examRosterUrl({ subjectId, gradeStreamId, gradeId }), { cache: 'no-store' }),
+                    fetch(examRosterUrl({ examId, subjectId, gradeStreamId, gradeId }), { cache: 'no-store' }),
                     fetchSaved(),
                 ]);
                 const structure = (await structureRes.json()) as StructureResponse;
@@ -227,7 +229,7 @@ export function ManualEntryGrid({ examId, maxScore = 100, gradeId, gradeStreamId
 
                 // Bring back anything typed on this device but not yet saved.
                 const draftComponents = isMultiPaper(savedResult.scheme) ? savedResult.scheme?.components ?? [] : [];
-                const draft = loadDraft<DraftRow>(examId);
+                const draft = loadDraft<DraftRow>(draftId);
                 const restored: Record<string, EntryValues> = {};
                 for (const row of draft?.rows ?? []) {
                     if (!row.studentId) continue;
@@ -238,7 +240,7 @@ export function ManualEntryGrid({ examId, maxScore = 100, gradeId, gradeStreamId
                 setEdits(restored);
                 setRestoredDraft(Object.keys(restored).length > 0);
                 setLastDraftAt(Object.keys(restored).length > 0 ? draft?.savedAt ?? null : null);
-                setPendingSync(pendingCountForExam(examId));
+                setPendingSync(pendingCountForExam(scope, examId));
                 draftLoadedRef.current = examId;
             } catch (err) {
                 if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Could not load the mark sheet');
@@ -248,7 +250,7 @@ export function ManualEntryGrid({ examId, maxScore = 100, gradeId, gradeStreamId
         })();
 
         return () => { cancelled = true; };
-    }, [examId, subjectId, fetchSaved]);
+    }, [examId, subjectId, fetchSaved, scope, draftId]);
 
     /* ── Autosave edits on this device as they are typed ── */
     useEffect(() => {
@@ -256,26 +258,26 @@ export function ManualEntryGrid({ examId, maxScore = 100, gradeId, gradeStreamId
         const t = window.setTimeout(() => {
             const rows: DraftRow[] = Object.entries(edits).map(([studentId, values]) => ({ studentId, ...values }));
             if (rows.length > 0) {
-                const at = saveDraft(examId, rows);
+                const at = saveDraft(draftId, rows);
                 if (at) setLastDraftAt(at);
             } else {
-                clearDraft(examId);
+                clearDraft(draftId);
                 setLastDraftAt(null);
             }
         }, 500);
         return () => window.clearTimeout(t);
-    }, [edits, examId]);
+    }, [edits, examId, draftId]);
 
     /* ── Connectivity + flush of marks queued while offline ── */
     const syncNow = useCallback(async () => {
-        const result = await flushQueue();
-        setPendingSync(pendingCountForExam(examId));
-        setRefusedSync(rejectedBatchesForExam(examId));
+        const result = await flushQueue(scope);
+        setPendingSync(pendingCountForExam(scope, examId));
+        setRefusedSync(rejectedBatchesForExam(scope, examId));
         if (result.sent > 0) {
             await refreshSaved();
             flash({ tone: 'success', text: `Synced ${result.sent} batch${result.sent !== 1 ? 'es' : ''} of marks that were saved offline.` });
         }
-    }, [examId, refreshSaved, flash]);
+    }, [examId, refreshSaved, flash, scope]);
 
     useEffect(() => {
         setOffline(!isOnline());
@@ -290,11 +292,11 @@ export function ManualEntryGrid({ examId, maxScore = 100, gradeId, gradeStreamId
         };
     }, [syncNow]);
 
-    const retryRefused = (batch: QueuedMarkBatch) => { retryBatch(batch.id); void syncNow(); };
+    const retryRefused = (batch: QueuedMarkBatch) => { retryBatch(scope, batch.id); void syncNow(); };
     const discardRefused = async (batch: QueuedMarkBatch) => {
         if (!(await confirm({ title: `Discard ${batch.label ?? 'these marks'}?`, message: 'They are only on this device and were never saved to the school.', confirmText: 'Discard', variant: 'danger' }))) return;
-        removeBatch(batch.id);
-        setRefusedSync(rejectedBatchesForExam(examId));
+        removeBatch(scope, batch.id);
+        setRefusedSync(rejectedBatchesForExam(scope, examId));
     };
 
     /* ── Roster: the exam's class, sorted by name ── */
@@ -570,8 +572,8 @@ export function ManualEntryGrid({ examId, maxScore = 100, gradeId, gradeStreamId
 
         const queueOffline = (reason: string) => {
             if (marks.length > 0) {
-                enqueueBatch({ examId, payload, label: `${marks.length} marks` });
-                setPendingSync(pendingCountForExam(examId));
+                enqueueBatch(scope, { examId, payload, label: `${marks.length} marks` });
+                setPendingSync(pendingCountForExam(scope, examId));
                 commit(upserted, new Map(), []);
             }
             flash({

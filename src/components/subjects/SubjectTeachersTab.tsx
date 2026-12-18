@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { ContentSkeleton } from '@/components/dashboard/LoadingSkeleton';
 
@@ -29,6 +29,8 @@ interface StaffOption { id: string; name: string }
 export function SubjectTeachersTab({ grades, streams }: { grades: Grade[]; streams: Stream[] }) {
     const [gradeId, setGradeId] = useState('');
     const [streamId, setStreamId] = useState('');
+    const requestId = useRef(0);
+    const [year, setYear] = useState<{ id: string; name: string } | null>(null);
     const [subjects, setSubjects] = useState<SubjectRow[]>([]);
     const [staff, setStaff] = useState<StaffOption[]>([]);
     const [loading, setLoading] = useState(false);
@@ -37,7 +39,8 @@ export function SubjectTeachersTab({ grades, streams }: { grades: Grade[]; strea
     const gradeStreams = streams.filter(s => s.grade_id === gradeId);
 
     const load = useCallback(async () => {
-        if (!gradeId) { setSubjects([]); return; }
+        const id = ++requestId.current;
+        if (!gradeId) { setSubjects([]); setLoading(false); return; }
         setLoading(true);
         try {
             const params = new URLSearchParams({ grade_id: gradeId });
@@ -45,18 +48,20 @@ export function SubjectTeachersTab({ grades, streams }: { grades: Grade[]; strea
             const res = await fetch(`/api/admin/subject-teachers?${params.toString()}`, { cache: 'no-store' });
             const json = await res.json();
             if (!res.ok) throw new Error(json.error || 'Failed to load');
+            if (requestId.current !== id) return;
+            setYear(json.year ?? null);
             setSubjects(json.subjects || []);
             setStaff(json.staff || []);
         } catch (err) {
+            if (requestId.current !== id) return;
             toast.error(err instanceof Error ? err.message : 'Failed to load subject teachers');
             setSubjects([]);
         } finally {
-            setLoading(false);
+            if (requestId.current === id) setLoading(false);
         }
     }, [gradeId, streamId]);
 
     useEffect(() => { load(); }, [load]);
-    useEffect(() => { setStreamId(''); }, [gradeId]);
 
     const assign = async (subjectId: string, teacherUserId: string) => {
         const previous = subjects;
@@ -75,6 +80,7 @@ export function SubjectTeachersTab({ grades, streams }: { grades: Grade[]; strea
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
+                    academic_year_id: year?.id,
                     subject_id: subjectId,
                     grade_id: gradeId,
                     grade_stream_id: streamId || null,
@@ -83,6 +89,7 @@ export function SubjectTeachersTab({ grades, streams }: { grades: Grade[]; strea
             });
             const json = await res.json();
             if (!res.ok) throw new Error(json.error || 'Failed to save');
+            if (!teacherUserId && streamId) await load();
         } catch (err) {
             setSubjects(previous);
             toast.error(err instanceof Error ? err.message : 'Could not save that change');
@@ -95,12 +102,12 @@ export function SubjectTeachersTab({ grades, streams }: { grades: Grade[]; strea
 
     return (
         <div className="card p-5">
-            <h3 className="font-bold text-base font-[family-name:var(--font-display)] mb-1">Subject Teachers</h3>
+            <h3 className="font-bold text-base font-[family-name:var(--font-display)] mb-1">Subject Teachers{gradeId && year ? ' · ' + year.name : ''}</h3>
 
             <div className="flex flex-col sm:flex-row gap-3 mb-4">
                 <div className="flex-1">
                     <label className="block text-xs text-muted-foreground mb-2">Class *</label>
-                    <select className="input-field w-full" value={gradeId} onChange={e => setGradeId(e.target.value)}>
+                    <select className="input-field w-full" value={gradeId} disabled={!!savingId} onChange={e => { setStreamId(''); setGradeId(e.target.value); }}>
                         <option value="">-- Select class --</option>
                         {[...grades].sort((a, b) => a.numeric_order - b.numeric_order).map(g => (
                             <option key={g.id} value={g.id}>{g.name_display}</option>
@@ -109,7 +116,7 @@ export function SubjectTeachersTab({ grades, streams }: { grades: Grade[]; strea
                 </div>
                 <div className="flex-1">
                     <label className="block text-xs text-muted-foreground mb-2">Stream (optional)</label>
-                    <select className="input-field w-full" value={streamId} onChange={e => setStreamId(e.target.value)} disabled={!gradeId || gradeStreams.length === 0}>
+                    <select className="input-field w-full" value={streamId} onChange={e => setStreamId(e.target.value)} disabled={!!savingId || !gradeId || gradeStreams.length === 0}>
                         <option value="">All streams in this class</option>
                         {gradeStreams.map(s => <option key={s.id} value={s.id}>{s.full_name}</option>)}
                     </select>
@@ -147,7 +154,7 @@ export function SubjectTeachersTab({ grades, streams }: { grades: Grade[]; strea
                                                 className="input-field w-full max-w-[240px]"
                                                 value={subject.teacher_user_id || ''}
                                                 onChange={e => assign(subject.id, e.target.value)}
-                                                disabled={savingId === subject.id}
+                                                disabled={!!savingId}
                                             >
                                                 <option value="">— No teacher —</option>
                                                 {staff.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}

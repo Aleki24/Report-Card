@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowRight, BarChart3, ClipboardList, LayoutGrid, Trophy, type LucideIcon } from 'lucide-react';
+import type { ExamSlot } from './mark-setup/model';
+import { ArrowLeft, ArrowRight, BarChart3, ClipboardList, LayoutGrid, Trophy, type LucideIcon } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { InlineLoadingSkeleton } from '@/components/dashboard/LoadingSkeleton';
 import { ExamResultsTable, type MarkRow } from '@/components/exam-results/ExamResultsTable';
@@ -346,6 +347,53 @@ export function ExamResultsTab() {
             )}
         </div>
     );
+}
+
+/** Subject teachers go straight to one authorised paper, without a whole-class report. */
+export function SubjectReview({ exam, termName, onBack, onChanged }: {
+    exam: ExamSlot; termName: string; onBack: () => void; onChanged: () => void;
+}) {
+    const [marks, setMarks] = useState<MarkRow[]>([]);
+    const [scheme, setScheme] = useState<ExamSubjectComponentScheme | null>(null);
+    const [analysis, setAnalysis] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const fetchMarks = useCallback(async () => {
+        setLoading(true);
+        setError('');
+        try {
+            const res = await fetch('/api/school/exam-marks?exam_id=' + encodeURIComponent(exam.id), { cache: 'no-store' });
+            if (!res.ok) throw new Error();
+            const json = await res.json();
+            setMarks((json.data ?? []).map(toMarkRow));
+            setScheme(json.scheme ?? null);
+        } catch { setError('Could not load this paper. Refresh or choose another paper.'); }
+        finally { setLoading(false); }
+    }, [exam.id]);
+    useEffect(() => { void fetchMarks(); }, [fetchMarks]);
+    return <div className="space-y-4">
+        <button type="button" className="btn-secondary" onClick={onBack}><ArrowLeft size={16} /> My papers</button>
+        <div className="card flex flex-wrap items-center justify-between gap-3 p-5">
+            <div><h2 className="text-lg font-bold">{exam.subject_name} · {exam.grade_stream_name || exam.grade_name}</h2>
+                <p className="text-sm text-muted-foreground">{getExamTypeLabel(exam.exam_type)} · {termName} · Out of {exam.max_score}</p></div>
+            <Link className="btn-primary" href={markEntryHref(exam.term_id, exam.id)}>Enter or correct marks</Link>
+        </div>
+        {loading ? <InlineLoadingSkeleton rows={4} /> : error ? <div role="alert">{error} <button className="btn-secondary" onClick={fetchMarks}>Retry</button></div> : <>
+            {exam.can_release && (marks.length > 0 || exam.status === 'APPROVED')
+                ? <ExamStatusBar examId={exam.id} status={exam.status ?? 'DRAFT'} onChanged={onChanged} />
+                : !exam.can_release && <p className="text-sm text-muted-foreground">Your stream’s marks are shown here. Release for this shared paper is managed across all streams.</p>}
+            {marks.length === 0 ? <div className="card p-6 text-sm">No marks saved yet. Enter scores to see the results and subject analysis here.</div> : <>
+                <div className="flex flex-wrap gap-2">
+                    <button className={analysis ? 'btn-secondary' : 'btn-primary'} aria-pressed={!analysis} onClick={() => setAnalysis(false)}>Results</button>
+                    <button className={analysis ? 'btn-primary' : 'btn-secondary'} aria-pressed={analysis} onClick={() => setAnalysis(true)}>Analysis</button>
+                </div>
+                {analysis ? <ExamAnalysisPanel marks={marks} /> :
+                    <ExamResultsTable marks={marks} maxScore={exam.max_score} examId={exam.id} scheme={scheme} onRefresh={fetchMarks}
+                        onMarkPatched={patched => setMarks(prev => prev.map(m => m.id === patched.id ? patched : m))}
+                        markEntryLink={markEntryHref(exam.term_id, exam.id)} />}
+            </>}
+        </>}
+    </div>;
 }
 
 /** A mark as /api/school/exam-marks returns it. */

@@ -3,7 +3,7 @@ import { subjectTakers } from '@/lib/subject-roster';
 import { auth } from '@clerk/nextjs/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
-import { getTeacherPermissions, isExamVisibleToTeacher } from '@/lib/teacher-utils';
+import { getTeacherPermissions, canReleaseExam } from '@/lib/teacher-utils';
 import { fetchExamComponentScheme } from '@/lib/multi-paper-server';
 import { isMultiPaper } from '@/lib/multi-paper';
 import { STAFF_TEACHING_ROLES, isRoleIn } from '@/lib/roles';
@@ -152,13 +152,16 @@ export async function GET(
 
         const { data: exam } = await supabase
             .from('exams')
-            .select('id, school_id, status, grade_id, grade_stream_id, subject_id')
+            .select('id, school_id, academic_year_id, status, grade_id, grade_stream_id, subject_id')
             .eq('id', examId)
             .maybeSingle();
         if (!exam || exam.school_id !== userProfile.school_id) {
             return NextResponse.json({ error: 'Exam not found' }, { status: 404 });
         }
 
+        if (userProfile.role !== 'ADMIN' && !canReleaseExam(exam, await getTeacherPermissions(userId, exam.academic_year_id))) {
+            return NextResponse.json({ error: 'You cannot release this paper.' }, { status: 403 });
+        }
         const readiness = await computePublishReadiness(supabase, exam);
         return NextResponse.json({ status: exam.status, readiness });
     } catch (err: unknown) {
@@ -205,7 +208,7 @@ export async function POST(
 
         const { data: exam } = await supabase
             .from('exams')
-            .select('id, school_id, status, created_by_teacher_id, grade_id, grade_stream_id, subject_id, published_by, name')
+            .select('id, school_id, academic_year_id, status, created_by_teacher_id, grade_id, grade_stream_id, subject_id, published_by, name')
             .eq('id', examId)
             .maybeSingle();
 
@@ -215,13 +218,10 @@ export async function POST(
 
         const isAdmin = userProfile.role === 'ADMIN';
 
-        // "Those who added" = the teacher who created the exam, or a class/subject
-        // teacher whose assignment covers it — the same visibility rule already
-        // used to decide who can see/enter marks for this exam.
         const canActAsOwner = async () => {
             if (isAdmin) return true;
-            const perms = await getTeacherPermissions(userId);
-            return isExamVisibleToTeacher(exam, perms, userId);
+            if (!isRoleIn(userProfile.role, STAFF_TEACHING_ROLES)) return false;
+            return canReleaseExam(exam, await getTeacherPermissions(userId, exam.academic_year_id));
         };
 
         /**

@@ -28,7 +28,7 @@ const QUICK_LINKS: Record<Variant, readonly { label: string; desc: string; href:
     ],
     subject: [
         { label: 'Enter or correct marks', desc: 'Type, fix or remove marks', href: '/staff/exams', icon: PenLine },
-        { label: 'Results', desc: 'Broadsheet and subject averages', href: '/staff/exams?tab=results', icon: FEATURE_ICONS.results },
+        { label: 'Results', desc: 'Review your own papers and averages', href: '/staff/exams?tab=results', icon: FEATURE_ICONS.results },
         { label: 'Release results', desc: 'Let learners see their marks', href: '/staff/exams?tab=publish', icon: Send },
         { label: 'Assignments', desc: 'Set work for your classes', href: '/staff/assignments', icon: FEATURE_ICONS.assignments },
         { label: 'Announcements', desc: 'Post to your classes', href: '/staff/announcements', icon: Megaphone },
@@ -77,7 +77,7 @@ export function TeacherHome({ name, variant }: { name: string; variant: Variant 
     // Work learners have handed in that still needs a grade: something to act on today.
     const submissions = useApiQuery<{ grade: number | null }[]>('/api/school/submissions');
     const toGrade = submissions.data ? submissions.data.filter((s) => s.grade === null).length : null;
-    const marking = useMarking();
+    const marking = useMarking(variant === 'subject');
 
     if ((summary.loading && !summary.data) || (stats.loading && !stats.data)) return <DashboardSkeleton />;
 
@@ -113,7 +113,7 @@ export function TeacherHome({ name, variant }: { name: string; variant: Variant 
                         tone={!marking.loading && marking.left > 0 ? 'warn' : undefined}
                     />
                     <KpiTile
-                        title="Exams fully marked" value={marking.loading ? '…' : `${marking.complete}/${marking.items.length}`} icon={CircleCheck} hue="emerald" href="/staff/exams"
+                        title="Exams fully marked" value={marking.loading ? '…' : marking.items.length ? `${marking.complete}/${marking.items.length}` : '—'} icon={CircleCheck} hue="emerald" href="/staff/exams"
                         tone={!marking.loading && marking.items.length > 0 && marking.complete === marking.items.length ? 'good' : undefined}
                     />
                     {variant === 'class' ? (

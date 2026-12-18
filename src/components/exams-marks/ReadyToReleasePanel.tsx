@@ -18,7 +18,7 @@ const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n ==
  *
  * `version` changes whenever the page below releases or withdraws something.
  */
-export function ReadyToReleasePanel({ version, onReleased }: { version: number; onReleased: () => void }) {
+export function ReadyToReleasePanel({ version, onReleased, mine = false }: { version: number; mine?: boolean; onReleased: () => void }) {
     const confirm = useConfirm();
     const [papers, setPapers] = useState<ReadyPaper[] | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function ReadyToReleasePanel({ version, onReleased }: { version: number; 
 
     const load = useCallback(async () => {
         try {
-            const res = await fetch('/api/school/exams?ready=1', { cache: 'no-store' });
+            const res = await fetch('/api/school/exams?ready=1' + (mine ? '&mine=1' : ''), { cache: 'no-store' });
             const json: unknown = await res.json().catch(() => null);
             if (!res.ok) throw new Error(apiErrorMessage(json, 'Could not load the papers ready to release.'));
             setPapers((json as { data?: ReadyPaper[] }).data ?? []);
@@ -34,7 +34,7 @@ export function ReadyToReleasePanel({ version, onReleased }: { version: number; 
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Could not load the papers ready to release.');
         }
-    }, []);
+    }, [mine]);
 
     useEffect(() => { void load(); }, [load, version]);
 

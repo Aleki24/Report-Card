@@ -11,7 +11,7 @@ import { guardianKey, type ParentContact } from '@/lib/guardians';
 import { SCHOOL_SUBJECT_VIEW, gradingSystemBySubject } from '@/lib/school-subjects';
 import { isSubjectOfferedAtGrade } from '@/lib/curriculum-bands';
 import { isTaughtInGrade, seniorSubjectsTaught } from '@/lib/senior-subjects';
-import { canTeacherMarkStudent, getTeacherPermissions, isStudentVisibleToTeacher, isStreamVisibleToTeacher, isExamVisibleToTeacher } from '@/lib/teacher-utils';
+import { teachingDuties, examPermissionsByYear, markableStudentIds, canTeacherMarkStudent, getTeacherPermissions, isStudentVisibleToTeacher, isStreamVisibleToTeacher, isExamVisibleToTeacher } from '@/lib/teacher-utils';
 
 type DataType =
   | 'students'
@@ -114,7 +114,19 @@ export async function GET(request: NextRequest) {
         // Staff whose duty covers every learner (bursar, nurse, matron,
         // transport, library) see the whole school, not a teacher's slice.
         const wholeSchool = auth.role === 'ADMIN' || (!subjectId && seesAllStudents(await getAccess()));
-        const perms = auth.role === 'ADMIN' ? null : await getTeacherPermissions(auth.userId);
+        // The class list for an older paper must use the same school year as the sheet.
+        const paperId = searchParams.get('exam_id');
+        let paperYear: string | undefined;
+        if (auth.role !== 'ADMIN' && paperId) {
+          const { data: paper } = await supabase.from('exams').select('academic_year_id, subject_id, grade_id, grade_stream_id')
+            .eq('school_id', schoolId).eq('id', paperId).maybeSingle();
+          if (!paper || !paper.academic_year_id || paper.subject_id !== subjectId ||
+              (paper.grade_stream_id ? paper.grade_stream_id !== gradeStreamId : gradeStreamId || paper.grade_id !== gradeId)) {
+            return NextResponse.json({ error: 'This class does not match the paper.' }, { status: 403 });
+          }
+          paperYear = paper.academic_year_id;
+        }
+        const perms = auth.role === 'ADMIN' ? null : await getTeacherPermissions(auth.userId, paperYear);
         if (!wholeSchool && perms) {
           // Mark entry: only the streams this teacher teaches the subject in
           // (or their own class), not every learner they can see elsewhere.
@@ -235,7 +247,7 @@ export async function GET(request: NextRequest) {
       }
 
       case 'exam_slots': {
-        let query = supabase.from('exams').select('id, name, subject_id, grade_stream_id, grade_id, max_score, exam_date, exam_type, subjects(name)').eq('school_id', schoolId);
+        let query = supabase.from('exams').select('id, academic_year_id, name, subject_id, grade_stream_id, grade_id, max_score, exam_date, exam_type, subjects(name)').eq('school_id', schoolId);
         const gsId = searchParams.get('grade_stream_id');
         const examType = searchParams.get('exam_type_id');
         
@@ -253,7 +265,9 @@ export async function GET(request: NextRequest) {
         
         const { data, error } = await query.order('exam_date', { ascending: false });
         if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-        return NextResponse.json({ data: (data ?? []).map((e: any) => ({ id: e.id, name: e.name, subject_name: e.subjects?.name, max_score: e.max_score, date: e.exam_date })) });
+        const scopes = auth.role === 'ADMIN' ? null : await examPermissionsByYear(auth.userId, data ?? []);
+        const visible = scopes ? (data ?? []).filter(e => isExamVisibleToTeacher(gsId ? { ...e, grade_stream_id: gsId } : e, scopes.get(e.academic_year_id))) : data ?? [];
+        return NextResponse.json({ data: visible.map((e: any) => ({ id: e.id, name: e.name, subject_name: e.subjects?.name, max_score: e.max_score, date: e.exam_date })) });
       }
 
       case 'exam_marks': {
@@ -263,14 +277,13 @@ export async function GET(request: NextRequest) {
         // in the school, which PostgREST caps at 1,000 rows.
         const { data: exam } = await supabase.from('exams').select('*').eq('id', examSlotId).eq('school_id', schoolId).maybeSingle();
         if (!exam) return NextResponse.json({ data: [] });
-        if (auth.role !== 'ADMIN') {
-          const perms = await getTeacherPermissions(auth.userId);
-          if (!isExamVisibleToTeacher(exam, perms, auth.userId)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-        }
+        const perms = auth.role === 'ADMIN' ? null : await getTeacherPermissions(auth.userId, exam.academic_year_id);
+        if (perms && !isExamVisibleToTeacher(exam, perms)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         const { data, error } = await supabase.from('exam_marks').select('id, exam_id, student_id, raw_score, percentage, students!inner(admission_number, users(first_name, last_name))').eq('exam_id', examSlotId);
         if (error) return NextResponse.json({ error: error.message }, { status: 400 });
         const maxScore = searchParams.get('max_score') ? parseInt(searchParams.get('max_score')!) : 100;
-        return NextResponse.json({ data: (data ?? []).map((m: any) => ({ id: m.id, exam_id: m.exam_id, student_id: m.student_id, student_name: `${m.students?.users?.first_name || ''} ${m.students?.users?.last_name || ''}`.trim(), admission_number: m.students?.admission_number || '', score: m.raw_score, max_score: maxScore })) });
+        const allowed = perms ? await markableStudentIds(perms, exam.subject_id, (data ?? []).map(m => m.student_id), exam) : null;
+        return NextResponse.json({ data: (data ?? []).filter(m => !allowed || allowed.has(m.student_id)).map((m: any) => ({ id: m.id, exam_id: m.exam_id, student_id: m.student_id, student_name: `${m.students?.users?.first_name || ''} ${m.students?.users?.last_name || ''}`.trim(), admission_number: m.students?.admission_number || '', score: m.raw_score, max_score: maxScore })) });
       }
 
       case 'subjects': {
@@ -343,6 +356,14 @@ export async function GET(request: NextRequest) {
           ...term,
           academic_year_name: embedOne(academic_years as { name: string } | { name: string }[] | null)?.name ?? null,
         }));
+        if (searchParams.get('teaching') === '1' && isRoleIn(auth.role, STAFF_TEACHING_ROLES) && terms.length) {
+          const duties = await teachingDuties(auth.userId, schoolId, [...new Set(terms.map(t => t.academic_year_id))]);
+          return NextResponse.json({ data: terms.map(term => ({
+            ...term,
+            teaching: duties.filter(d => d.academic_year_id === term.academic_year_id && d.subject && d.group)
+              .map(d => d.subject + ' · ' + d.group),
+          })) });
+        }
         return NextResponse.json({ data: terms });
       }
 
@@ -447,8 +468,8 @@ export async function GET(request: NextRequest) {
 
         let filteredExams = withGrading;
         if (auth.role !== 'ADMIN') {
-           const perms = await getTeacherPermissions(auth.userId);
-           filteredExams = filteredExams.filter(exam => isExamVisibleToTeacher(exam, perms, auth.userId));
+           const scopes = await examPermissionsByYear(auth.userId, withGrading);
+           filteredExams = filteredExams.filter(exam => isExamVisibleToTeacher(exam, scopes.get(exam.academic_year_id)));
         }
         
         return NextResponse.json({ data: filteredExams });

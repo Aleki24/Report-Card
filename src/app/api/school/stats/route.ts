@@ -334,46 +334,37 @@ export async function GET(request: NextRequest) {
 
     // ── SUBJECT TEACHER stats ────────────────────────────────
     if (queryRole === 'subject_teacher') {
-      // Get current academic year
-      const { data: currentYear } = await supabase
-        .from('academic_years')
-        .select('id')
-        .eq('school_id', schoolId)
-        .order('start_date', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      // The exams this teacher teaches (admins create the exams, so
-      // created_by_teacher_id was always someone else and the tile stayed
-      // blank), and the mean of their marks this year.
-      const [{ data: yearExams }, perms] = await Promise.all([
-        currentYear
-          ? supabase.from('exams').select('id, subject_id, grade_id, grade_stream_id, created_by_teacher_id').eq('school_id', schoolId).eq('academic_year_id', currentYear.id)
-          : Promise.resolve({ data: [] as { id: string; subject_id: string; grade_id: string; grade_stream_id: string | null; created_by_teacher_id: string | null }[] }),
-        getTeacherPermissions(userId),
+      const { data: terms } = await supabase.from('terms').select('id, name, start_date, end_date, is_current, academic_year_id').eq('school_id', schoolId);
+      const termId = findActiveTermId(terms ?? []);
+      const year = terms?.find(t => t.id === termId)?.academic_year_id;
+      if (!year) return NextResponse.json({ examCount: 0, avg: '—', markCount: 0 });
+      const [{ rows: yearExams, error }, perms] = await Promise.all([
+        fetchAllRows(() => supabase.from('exams').select('id, subject_id, grade_id, grade_stream_id')
+          .eq('school_id', schoolId).eq('academic_year_id', year).order('id')),
+        getTeacherPermissions(userId, year),
       ]);
-      const teacherExams = (yearExams ?? []).filter(e => isExamVisibleToTeacher(e, perms, userId));
-      const examCount = teacherExams.length;
-
-      let avg = '—';
+      if (error) throw new Error('Could not load your exams.');
+      perms.isClassTeacher = false;
+      const teacherExams = yearExams.filter(e => isExamVisibleToTeacher(e, perms));
+      let sum = 0;
       let markCount = 0;
-
-      if (teacherExams.length > 0) {
-        const examIds = teacherExams.map(e => e.id);
-        const { rows: marks } = await fetchAllRows(() => supabase
-          .from('exam_marks')
-          .select('id, percentage')
-          .in('exam_id', examIds)
-          .order('id'));
-        const scored = marks.filter(m => m.percentage != null);
-        if (scored.length > 0) {
-          markCount = scored.length;
-          const sum = scored.reduce((a, m) => a + Number(m.percentage), 0);
-          avg = `${(sum / scored.length).toFixed(1)}`;
+      for (let offset = 0; offset < teacherExams.length; offset += 100) {
+        const batch = new Map(teacherExams.slice(offset, offset + 100).map(e => [e.id, e]));
+        const { rows: marks, error: marksError } = await fetchAllRows(() => supabase.from('exam_marks')
+          .select('id, exam_id, percentage, students!inner(current_grade_stream_id, school_id)')
+          .eq('students.school_id', schoolId).in('exam_id', [...batch.keys()]).order('id'));
+        if (marksError) throw new Error('Could not load your marks.');
+        for (const m of marks) {
+          const stream = (Array.isArray(m.students) ? m.students[0] : m.students)?.current_grade_stream_id;
+          const paper = batch.get(m.exam_id);
+          if (paper && stream && m.percentage != null && (!paper.grade_stream_id || stream === paper.grade_stream_id)
+              && isExamVisibleToTeacher({ ...paper, grade_stream_id: stream }, perms)) {
+            markCount++;
+            sum += Number(m.percentage);
+          }
         }
       }
-
-      return NextResponse.json({ examCount, avg, markCount });
+      return NextResponse.json({ examCount: teacherExams.length, avg: markCount ? (sum / markCount).toFixed(1) : '—', markCount });
     }
 
     // ── STUDENT stats ────────────────────────────────────────

@@ -14,12 +14,12 @@
  *     could not reach the server (offline / request failed). They wait in the
  *     queue and are flushed automatically once the browser is back online.
  *
- * Everything is namespaced by exam so multiple exams can be entered
+ * Everything is namespaced by account, school and exam so multiple exams can be entered
  * side by side without clobbering each other.
  */
 
 const DRAFT_PREFIX = 'skulbase:mark-draft:v1:';
-const QUEUE_KEY = 'skulbase:mark-sync-queue:v1';
+const QUEUE_KEY = 'skulbase:mark-sync-queue:v2:';
 
 /** True only in a browser with a usable localStorage (SSR-safe). */
 function hasStorage(): boolean {
@@ -101,10 +101,10 @@ export interface QueuedMarkBatch {
     rejected?: string;
 }
 
-export function loadQueue(): QueuedMarkBatch[] {
+export function loadQueue(scope: string): QueuedMarkBatch[] {
     if (!hasStorage()) return [];
     try {
-        const raw = window.localStorage.getItem(QUEUE_KEY);
+        const raw = window.localStorage.getItem(QUEUE_KEY + scope);
         if (!raw) return [];
         const parsed = JSON.parse(raw);
         return Array.isArray(parsed) ? (parsed as QueuedMarkBatch[]) : [];
@@ -114,44 +114,44 @@ export function loadQueue(): QueuedMarkBatch[] {
     }
 }
 
-function writeQueue(batches: QueuedMarkBatch[]): void {
+function writeQueue(scope: string, batches: QueuedMarkBatch[]): void {
     if (!hasStorage()) return;
     try {
-        window.localStorage.setItem(QUEUE_KEY, JSON.stringify(batches));
+        window.localStorage.setItem(QUEUE_KEY + scope, JSON.stringify(batches));
     } catch (err) {
         console.warn('[offline-marks] writeQueue failed:', err);
     }
 }
 
-export function enqueueBatch(batch: Omit<QueuedMarkBatch, 'id' | 'queuedAt'>): QueuedMarkBatch {
+export function enqueueBatch(scope: string, batch: Omit<QueuedMarkBatch, 'id' | 'queuedAt'>): QueuedMarkBatch {
     const full: QueuedMarkBatch = {
         ...batch,
         id: `${batch.examId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
         queuedAt: Date.now(),
     };
-    const queue = loadQueue();
+    const queue = loadQueue(scope);
     queue.push(full);
-    writeQueue(queue);
+    writeQueue(scope, queue);
     return full;
 }
 
-export function removeBatch(id: string): void {
-    writeQueue(loadQueue().filter(b => b.id !== id));
+export function removeBatch(scope: string, id: string): void {
+    writeQueue(scope, loadQueue(scope).filter(b => b.id !== id));
 }
 
 /** Batches for this exam still waiting to be sent. */
-export function pendingCountForExam(examId: string): number {
-    return loadQueue().filter(b => b.examId === examId && !b.rejected).length;
+export function pendingCountForExam(scope: string, examId: string): number {
+    return loadQueue(scope).filter(b => b.examId === examId && !b.rejected).length;
 }
 
 /** Batches for this exam the server refused, kept for the teacher to retry or discard. */
-export function rejectedBatchesForExam(examId: string): QueuedMarkBatch[] {
-    return loadQueue().filter(b => b.examId === examId && !!b.rejected);
+export function rejectedBatchesForExam(scope: string, examId: string): QueuedMarkBatch[] {
+    return loadQueue(scope).filter(b => b.examId === examId && !!b.rejected);
 }
 
 /** Puts a refused batch back in line, for the next flush to try again. */
-export function retryBatch(id: string): void {
-    writeQueue(loadQueue().map(b => (b.id === id ? { ...b, rejected: undefined } : b)));
+export function retryBatch(scope: string, id: string): void {
+    writeQueue(scope, loadQueue(scope).map(b => (b.id === id ? { ...b, rejected: undefined } : b)));
 }
 
 export interface FlushResult {
@@ -173,8 +173,8 @@ const RETRYABLE = new Set([401, 403, 408, 429]);
  * every `online` event) — nothing is sent twice because sent batches are
  * dropped immediately.
  */
-export async function flushQueue(): Promise<FlushResult> {
-    const queue = loadQueue().filter(b => !b.rejected);
+export async function flushQueue(scope: string): Promise<FlushResult> {
+    const queue = loadQueue(scope).filter(b => !b.rejected);
     let sent = 0;
     let rejected = 0;
 
@@ -186,7 +186,7 @@ export async function flushQueue(): Promise<FlushResult> {
                 body: JSON.stringify(batch.payload),
             });
             if (res.ok) {
-                removeBatch(batch.id);
+                removeBatch(scope, batch.id);
                 sent += 1;
                 continue;
             }
@@ -201,7 +201,7 @@ export async function flushQueue(): Promise<FlushResult> {
             // the marks are the teacher's work: keep them, say why.
             const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
             const reason = typeof body?.error === 'string' && body.error ? body.error : `The server refused them (${res.status}).`;
-            writeQueue(loadQueue().map(b => (b.id === batch.id ? { ...b, rejected: reason } : b)));
+            writeQueue(scope, loadQueue(scope).map(b => (b.id === batch.id ? { ...b, rejected: reason } : b)));
             rejected += 1;
         } catch {
             // Still offline / unreachable — stop early, keep the rest queued.
@@ -209,7 +209,7 @@ export async function flushQueue(): Promise<FlushResult> {
         }
     }
 
-    return { sent, remaining: loadQueue().filter(b => !b.rejected).length, rejected };
+    return { sent, remaining: loadQueue(scope).filter(b => !b.rejected).length, rejected };
 }
 
 export function isOnline(): boolean {

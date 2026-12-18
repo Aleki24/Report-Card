@@ -24,8 +24,8 @@ export interface MarkingSummary {
 }
 
 /** This term's marking for the signed-in teacher (/api/school/teacher/marking). */
-export function useMarking(): MarkingSummary {
-    const query = useApiQuery<MarkingProgressResponse>('/api/school/teacher/marking', { raw: true });
+export function useMarking(mine = false): MarkingSummary {
+    const query = useApiQuery<MarkingProgressResponse>(mine ? '/api/school/teacher/marking?mine=1' : '/api/school/teacher/marking', { raw: true, private: mine });
     return useMemo(() => {
         const items = query.data?.items ?? [];
         const { left, complete, next } = summarizeMarking(items);
@@ -55,7 +55,10 @@ export function MarkingPanel({ marking }: { marking: MarkingSummary }) {
             {marking.loading ? (
                 <Text style={styles.empty}>Loading your exams…</Text>
             ) : queue.length === 0 ? (
-                <Text style={styles.empty}>No exams to mark yet this term. When your exams are set up, each appears here with how many marks are in.</Text>
+                <Pressable accessibilityRole="button" onPress={() => router.push('/staff/exams')} style={{ gap: 8 }}>
+                    <Text style={styles.empty}>{marking.items.length ? 'No learners to mark yet. Check your class lists.' : 'No papers this term. Check your assigned subjects or select another term.'}</Text>
+                    <Text style={{ fontFamily: fonts.bold, color: colors.primary }}>View my papers →</Text>
+                </Pressable>
             ) : (
                 <View>
                     {queue.map((item, i) => {

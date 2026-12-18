@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
-import { getTeacherPermissions, isExamVisibleToTeacher } from '@/lib/teacher-utils';
+import { examPermissionsByYear, isExamVisibleToTeacher } from '@/lib/teacher-utils';
 import type { StaffProfileResponse } from '@/types/user-profile';
 
 export async function GET(
@@ -37,7 +37,7 @@ export async function GET(
       return NextResponse.json({ error: 'Teacher not found' }, { status: 404 });
     }
 
-    const [classTeacherRes, subjectTeacherRes, schoolExamsRes, teacherPerms] = await Promise.all([
+    const [classTeacherRes, subjectTeacherRes, schoolExamsRes] = await Promise.all([
       supabase
         .from('class_teachers')
         .select(`
@@ -55,13 +55,13 @@ export async function GET(
       // teaches (admins create exams, so "created by" was always empty).
       supabase
         .from('exams')
-        .select('id, name, exam_type, exam_date, max_score, grade_stream_id, grade_id, subject_id, created_by_teacher_id, subjects(name), grades(name_display)')
+        .select('id, academic_year_id, name, exam_type, exam_date, max_score, grade_stream_id, grade_id, subject_id, created_by_teacher_id, subjects(name), grades(name_display)')
         .eq('school_id', schoolId)
         .order('exam_date', { ascending: false })
         .limit(500),
-      getTeacherPermissions(teacherId),
     ]);
-    const examsRes = { data: (schoolExamsRes.data ?? []).filter(e => isExamVisibleToTeacher(e, teacherPerms, teacherId)).slice(0, 20) };
+    const teacherPerms = await examPermissionsByYear(teacherId, schoolExamsRes.data ?? []);
+    const examsRes = { data: (schoolExamsRes.data ?? []).filter(e => isExamVisibleToTeacher(e, teacherPerms.get(e.academic_year_id))).slice(0, 20) };
 
     const classAssignments = classTeacherRes.data || [];
     const stEntry = subjectTeacherRes.data;

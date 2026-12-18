@@ -51,8 +51,8 @@ export async function GET(
         }
         if (role === 'CLASS_TEACHER' || role === 'SUBJECT_TEACHER') {
             const { getTeacherPermissions, isExamVisibleToTeacher } = await import('@/lib/teacher-utils');
-            const perms = await getTeacherPermissions(userId);
-            if (!isExamVisibleToTeacher(exam, perms, userId)) {
+            const perms = await getTeacherPermissions(userId, exam.academic_year_id);
+            if (!isExamVisibleToTeacher(exam, perms)) {
                 return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
             }
         }
@@ -78,8 +78,8 @@ export async function PUT(
         // Admins always; teachers only for exams they can enter marks for
         if (role === 'CLASS_TEACHER' || role === 'SUBJECT_TEACHER') {
             const { getTeacherPermissions, isExamVisibleToTeacher } = await import('@/lib/teacher-utils');
-            const perms = await getTeacherPermissions(userId);
-            if (!isExamVisibleToTeacher(exam, perms, userId)) {
+            const perms = await getTeacherPermissions(userId, exam.academic_year_id);
+            if (!isExamVisibleToTeacher(exam, perms)) {
                 return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
             }
         } else if (role !== 'ADMIN') {

@@ -66,7 +66,7 @@ export function ScanSheet({ examId, maxScore = 100, gradeId, gradeStreamId, subj
         (async () => {
             try {
                 const [studentsRes, structureRes] = await Promise.all([
-                    fetch(examRosterUrl({ subjectId, gradeStreamId, gradeId })),
+                    fetch(examRosterUrl({ examId, subjectId, gradeStreamId, gradeId })),
                     fetch('/api/admin/academic-structure'),
                 ]);
                 const { data: allStudents } = await studentsRes.json();
@@ -88,7 +88,7 @@ export function ScanSheet({ examId, maxScore = 100, gradeId, gradeStreamId, subj
                 console.error('Failed to load students for scan:', err);
             }
         })();
-    }, [gradeId, gradeStreamId, subjectId]);
+    }, [examId, gradeId, gradeStreamId, subjectId]);
 
     /* Grading scales for auto-grade — resolved to THIS subject's grading system
        (its assigned system if any, else the academic level's), matching manual

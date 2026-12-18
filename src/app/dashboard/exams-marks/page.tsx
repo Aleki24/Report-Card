@@ -28,6 +28,7 @@ export default function ExamsMarksPage() {
 
 function ExamsMarksPageInner() {
   const { role } = useAuth();
+  const subject = role === 'SUBJECT_TEACHER';
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -50,9 +51,9 @@ function ExamsMarksPageInner() {
   };
 
   const tabs = [
-    { id: 'setup' as const, label: 'Enter & Correct Marks', icon: PenTool, hue: 'blue' as const, roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER'] as const },
-    { id: 'results' as const, label: 'Results & Reports', icon: Trophy, hue: 'blue' as const, roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER'] as const },
-    { id: 'publish' as const, label: 'Release Results', icon: Send, hue: 'blue' as const, roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER'] as const },
+    { id: 'setup' as const, label: subject ? 'Enter marks' : 'Enter & Correct Marks', icon: PenTool, hue: 'blue' as const, roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER'] as const },
+    { id: 'results' as const, label: subject ? 'My results' : 'Results & Reports', icon: Trophy, hue: 'blue' as const, roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER'] as const },
+    { id: 'publish' as const, label: subject ? 'Release' : 'Release Results', icon: Send, hue: 'blue' as const, roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER'] as const },
   ].filter(t => isRoleIn(role, t.roles));
 
   // Derive the active tab in render so a role that can't see the current tab
@@ -66,15 +67,16 @@ function ExamsMarksPageInner() {
         eyebrow="Academics"
         icon={FEATURE_ICONS.examsMarks}
         hue="blue"
-        description="Enter or correct marks, review results, and release them to learners."
+        description={subject ? 'Enter, check and release marks for your assigned subjects.' : 'Enter or correct marks, review results, and release them to learners.'}
       />
 
       <PageTabs tabs={tabs} active={activeTab} onSelect={selectTab} label="Exams & Marks" idPrefix="exams" />
       <div role="tabpanel" id="exams-panel" aria-labelledby={`exams-tab-${activeTab}`}>
 
-      {activeTab === 'setup' && <MarksSetupTab />}
-      {activeTab === 'results' && <ExamResultsTab />}
-      {activeTab === 'publish' && <PublishResultsView />}
+      {subject && <MarksSetupTab key={activeTab} view={activeTab} />}
+      {!subject && activeTab === 'setup' && <MarksSetupTab />}
+      {!subject && activeTab === 'results' && <ExamResultsTab />}
+      {!subject && activeTab === 'publish' && <PublishResultsView />}
       </div>
     </div>
   );

@@ -81,14 +81,14 @@ export function ExamResults({ exam, onChanged, onEdit }: { exam: ExamSlot; onCha
                     {exam.name} · {exam.grade_stream_name ?? exam.grade_name} · out of {exam.max_score}
                 </Text>
                 <View style={{ marginTop: spacing.md }}>
-                    <ReleaseControl
+                    {exam.can_release === false ? <Notice tone="info" message="You can review your stream. Release for this paper covers all streams." /> : <ReleaseControl
                         exam={exam}
                         compact
                         onChanged={(status) => {
                             onChanged(status);
                             refresh();
                         }}
-                    />
+                    />}
                 </View>
                 <ButtonRow>
                     <Button size="sm" variant="secondary" label="Edit marks" onPress={onEdit} />

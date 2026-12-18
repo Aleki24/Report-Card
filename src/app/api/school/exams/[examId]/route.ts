@@ -43,9 +43,9 @@ export async function PATCH(
             return NextResponse.json({ error: 'Exam not found' }, { status: 404 });
         }
 
-        // Only admins or the teacher who created it can update
-        if (userProfile.role !== 'ADMIN' && exam.created_by_teacher_id !== userId) {
-            return NextResponse.json({ error: 'You can only update exams you created' }, { status: 403 });
+        // Exam setup is managed by school admins.
+        if (userProfile.role !== 'ADMIN') {
+            return NextResponse.json({ error: 'Only admins can update exams' }, { status: 403 });
         }
 
         const body = await request.json();
@@ -125,9 +125,9 @@ export async function DELETE(
             return NextResponse.json({ error: 'Exam not found' }, { status: 404 });
         }
 
-        // Only admins or the teacher who created it can delete
-        if (userProfile.role !== 'ADMIN' && exam.created_by_teacher_id !== userId) {
-            return NextResponse.json({ error: 'You can only delete exams you created' }, { status: 403 });
+        // Exam setup is managed by school admins.
+        if (userProfile.role !== 'ADMIN') {
+            return NextResponse.json({ error: 'Only admins can delete exams' }, { status: 403 });
         }
 
         // Delete related exam_marks first
