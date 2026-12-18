@@ -122,7 +122,7 @@ export default function ActivateScreen() {
         if (google.loading) return;
         setError(null);
         setPendingInviteCode(code);
-        void google.start().then(signedIn => { if (!signedIn) setPendingInviteCode(null); });
+        void google.start(username).then(signedIn => { if (!signedIn) setPendingInviteCode(null); });
     };
 
     /** Signs in with the username and password just chosen; false if that fails. */

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { isClerkAPIResponseError, useSSO } from '@clerk/clerk-expo';
+import { completeGoogleProfile } from './googleRegistration';
 import * as AuthSession from 'expo-auth-session';
 import type { useSignInCodeVerification } from './useSignInCodeVerification';
 import { NETWORK_ERROR_MESSAGE } from './api';
@@ -48,13 +49,13 @@ async function bounded<T>(promise: Promise<T>, ms: number): Promise<T> {
 /** Keep the screen that started Google visible so it can handle verification and errors. */
 export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVerification>) {
     const { startSSOFlow } = useSSO();
-    const { continueSignIn } = verification;
+    const { continueSignIn, verifySignUpEmail } = verification;
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const running = useRef(false);
 
     /** True for an activated session or an outstanding verification challenge. */
-    const start = useCallback(async (): Promise<boolean> => {
+    const start = useCallback(async (inviteUsername?: string): Promise<boolean> => {
         if (running.current) return false;
         running.current = true;
         setError(null);
@@ -66,13 +67,34 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
                 await bounded(setActive({ session: createdSessionId }), 30_000);
                 return true;
             }
-            if (authSessionResult?.type === 'success' && signIn) {
+            // useSSO transfers a verified Google identity to signUp for new
+            // accounts. Only continue this attempt, never a previous sign-up.
+            let registration = result.signUp;
+            const transferred = signIn?.firstFactorVerification?.status === 'transferable';
+            if (authSessionResult?.type === 'success' && transferred && registration && setActive) {
+                registration = await bounded(completeGoogleProfile(registration, inviteUsername,
+                    err => isClerkAPIResponseError(err) && err.errors[0]?.code === 'form_identifier_exists'), 30_000);
+                if (registration.status === 'complete' && registration.createdSessionId) {
+                    await bounded(setActive({ session: registration.createdSessionId }), 30_000);
+                    return true;
+                }
+                if (!registration.missingFields.length && registration.unverifiedFields.includes('email_address')) {
+                    await bounded(verifySignUpEmail(registration), 30_000);
+                    return true;
+                }
+                setError('Google needs more account details. Choose Create account to finish setting up, or use your school invite. (G-SETUP)');
+                return false;
+            }
+            if (authSessionResult?.type === 'success' && signIn && !transferred) {
                 const outcome = await bounded(continueSignIn(signIn), 30_000);
                 if (outcome !== 'unsupported') return true;
             }
             if (authSessionResult?.type !== 'cancel' && authSessionResult?.type !== 'dismiss') {
-                setError(!authSessionResult ? 'Sign-in isn’t ready. Please try again.' :
-                    'Google returned without finishing sign-in. Try again or sign in on the web to complete verification.');
+                if (!authSessionResult) setError('Sign-in isn’t ready. Please try again. (G-READY)');
+                else if (authSessionResult.type !== 'success') setError('Google could not return to Skulbase. Try opening the app again. (G-RETURN)');
+                else if (signIn?.status === 'needs_first_factor') setError('Use your account password or choose a different Google account. (G-VERIFY)');
+                else if (signIn?.status === 'needs_second_factor') setError('This account needs another verification method. Finish verification on the web. (G-MFA)');
+                else setError('Google could not verify this account. Try again with your school email or use your username and password. (G-SESSION)');
             }
             return false;
         } catch (err) {
@@ -82,7 +104,7 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
             running.current = false;
             setLoading(false);
         }
-    }, [startSSOFlow, continueSignIn]);
+    }, [startSSOFlow, continueSignIn, verifySignUpEmail]);
 
     return { start, loading, error, clearError: () => setError(null) };
 }

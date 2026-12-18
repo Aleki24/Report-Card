@@ -67,6 +67,7 @@ export async function POST(req: Request) {
         const { error: provisionErr } = await provisionUserFromClerk(supabase, {
           id: clerkId,
           email: primaryEmail(data),
+          username: data.username,
           firstName: data.first_name || '',
           lastName: data.last_name || '',
           publicMetadata: data.public_metadata || {},
