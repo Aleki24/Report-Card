@@ -42,12 +42,12 @@ export async function GET(request: NextRequest) {
     const supabase = createSupabaseAdmin();
     const { data: exam } = await supabase
         .from('exams')
-        .select('id, school_id, grade_id, grade_stream_id, subject_id, created_by_teacher_id')
+        .select('id, school_id, academic_year_id, grade_id, grade_stream_id, subject_id, created_by_teacher_id')
         .eq('id', examId)
         .maybeSingle();
     if (!exam || exam.school_id !== caller.schoolId) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    const perms = caller.role === 'ADMIN' ? null : await getTeacherPermissions(caller.userId);
-    if (perms && !isExamVisibleToTeacher(exam, perms, caller.userId)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const perms = caller.role === 'ADMIN' ? null : await getTeacherPermissions(caller.userId, exam.academic_year_id);
+    if (perms && !isExamVisibleToTeacher(exam, perms)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     let query = supabase
         .from(MARK_HISTORY_TABLE)
@@ -64,8 +64,8 @@ export async function GET(request: NextRequest) {
 
     let rows = data ?? [];
     // A stream's teacher sees the history of the learners they mark, as on the sheet.
-    if (perms && exam.created_by_teacher_id !== caller.userId && rows.length > 0) {
-        const allowed = await markableStudentIds(perms, exam.subject_id as string, [...new Set(rows.map(r => r.student_id))]);
+    if (perms && rows.length > 0) {
+        const allowed = await markableStudentIds(perms, exam.subject_id as string, [...new Set(rows.map(r => r.student_id))], exam);
         rows = rows.filter(r => allowed.has(r.student_id));
     }
 

@@ -199,6 +199,7 @@ function Offered({ structure, onChanged }: { structure: AcademicStructure | null
 }
 
 interface SubjectTeacherPayload {
+    year?: { id: string; name: string };
     /** teacher_scope 'grade' on a stream view: set for the whole grade, not this stream. */
     subjects: { id: string; name: string; code: string | null; teacher_user_id: string | null; teacher_scope?: 'stream' | 'grade' | null }[];
     staff: { id: string; name: string }[];
@@ -230,7 +231,7 @@ function SubjectTeachers({ structure }: { structure: AcademicStructure | null })
     const assign = async (subjectId: string, teacherId: string | null) => {
         setMessage(null);
         try {
-            await api.patch('/api/admin/subject-teachers', { subject_id: subjectId, grade_id: effectiveGrade, grade_stream_id: stream, teacher_user_id: teacherId });
+            await api.patch('/api/admin/subject-teachers', { academic_year_id: data?.year?.id, subject_id: subjectId, grade_id: effectiveGrade, grade_stream_id: stream, teacher_user_id: teacherId });
             setOpen(null);
             reload();
         } catch (err) {
@@ -244,8 +245,8 @@ function SubjectTeachers({ structure }: { structure: AcademicStructure | null })
         <View>
             {message ? <Notice tone={message.tone} message={message.text} onDismiss={() => setMessage(null)} /> : null}
             <FilterGrid>
-                <ChipSelect label="Grade" options={grades.map((g) => ({ value: g.id, label: g.name_display }))} value={effectiveGrade} onChange={(g) => { setGradeId(g); setStreamId(WHOLE_GRADE); }} />
-                {gradeStreams.length > 1 ? (
+                <ChipSelect label={data?.year ? "Grade · " + data.year.name : "Grade"} options={grades.map((g) => ({ value: g.id, label: g.name_display }))} value={effectiveGrade} onChange={(g) => { setGradeId(g); setStreamId(WHOLE_GRADE); }} />
+                {gradeStreams.length > 0 ? (
                     <ChipSelect label="Stream" options={[{ value: WHOLE_GRADE, label: 'Whole grade' }, ...gradeStreams.map((s) => ({ value: s.id, label: s.full_name }))]} value={streamId} onChange={setStreamId} />
                 ) : null}
             </FilterGrid>

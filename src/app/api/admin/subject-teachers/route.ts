@@ -40,14 +40,15 @@ async function requireAdmin() {
 
 /** The school's current academic year, which assignments are scoped to. */
 async function currentYearId(supabase: ReturnType<typeof createSupabaseAdmin>, schoolId: string) {
-    const { data } = await supabase
+    const { data, error } = await supabase
         .from('academic_years')
-        .select('id')
+        .select('id, name')
         .eq('school_id', schoolId)
         .order('start_date', { ascending: false })
         .limit(1)
         .maybeSingle();
-    return data?.id as string | undefined;
+    if (error) throw new Error('Could not load the academic year.');
+    return data;
 }
 
 export async function GET(request: NextRequest) {
@@ -61,7 +62,8 @@ export async function GET(request: NextRequest) {
         const gradeStreamId = searchParams.get('grade_stream_id');
         if (!gradeId) return NextResponse.json({ error: 'grade_id is required' }, { status: 400 });
 
-        const yearId = await currentYearId(supabase, schoolId);
+        const year = await currentYearId(supabase, schoolId);
+        const yearId = year?.id;
 
         // Subjects offered at this grade's academic level, then narrowed to the
         // band the class sits in — CBC shares one academic level from
@@ -89,7 +91,7 @@ export async function GET(request: NextRequest) {
         // Everyone who could hold a subject.
         const { data: staff } = await supabase
             .from('users')
-            .select('id, first_name, last_name, role')
+            .select('id, first_name, last_name, role, username, email')
             .eq('school_id', schoolId)
             .in('role', ['CLASS_TEACHER', 'SUBJECT_TEACHER', 'ADMIN'])
             .eq('is_active', true);
@@ -119,14 +121,17 @@ export async function GET(request: NextRequest) {
         const bySubject = new Map<string, { userId: string; scope: 'stream' | 'grade' }>();
         for (const a of assignments) {
             if (!a.subject_id) continue;
-            if (a.grade_stream_id && gradeStreamId && a.grade_stream_id !== gradeStreamId) continue;
+            if (a.grade_stream_id && a.grade_stream_id !== gradeStreamId) continue;
             if (a.grade_stream_id || !bySubject.has(a.subject_id)) {
                 const uid = userIdByTeacher.get(a.subject_teacher_id || '');
                 if (uid) bySubject.set(a.subject_id, { userId: uid, scope: a.grade_stream_id ? 'stream' : 'grade' });
             }
         }
 
+        const staffName = (u: { first_name: string | null; last_name: string | null }) =>
+            [u.first_name, u.last_name].filter(Boolean).join(' ').trim();
         return NextResponse.json({
+            year: year ?? null,
             subjects: (subjects || []).map(s => ({
                 id: s.id,
                 name: s.name,
@@ -134,10 +139,12 @@ export async function GET(request: NextRequest) {
                 teacher_user_id: bySubject.get(s.id)?.userId ?? null,
                 teacher_scope: bySubject.get(s.id)?.scope ?? null,
             })),
-            staff: (staff || []).map(u => ({
-                id: u.id,
-                name: `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.id,
-            })).sort((a, b) => a.name.localeCompare(b.name)),
+            staff: (staff || []).map(u => {
+                const name = staffName(u);
+                const duplicate = staff?.some(t => t.id !== u.id && staffName(t).toLowerCase() === name.toLowerCase());
+                const identifier = u.username || u.email || u.id;
+                return { id: u.id, name: !name ? identifier : duplicate ? name + ' · ' + identifier : name };
+            }).sort((a, b) => a.name.localeCompare(b.name)),
         });
     } catch (err: unknown) {
         return NextResponse.json({ error: err instanceof Error ? err.message : 'Unknown error' }, { status: 500 });
@@ -150,12 +157,13 @@ export async function PATCH(request: NextRequest) {
         if ('error' in ctx) return ctx.error;
         const { supabase, schoolId } = ctx;
 
-        const { subject_id, grade_id, grade_stream_id, teacher_user_id } = await request.json();
+        const { subject_id, grade_id, grade_stream_id, teacher_user_id, academic_year_id } = await request.json();
         if (!subject_id || !grade_id) {
             return NextResponse.json({ error: 'subject_id and grade_id are required' }, { status: 400 });
         }
 
-        const yearId = await currentYearId(supabase, schoolId);
+        const year = await currentYearId(supabase, schoolId);
+        const yearId = year?.id;
         if (!yearId) {
             return NextResponse.json({ error: 'Set up an academic year in Settings first.' }, { status: 400 });
         }
@@ -200,28 +208,34 @@ export async function PATCH(request: NextRequest) {
             );
         }
 
-        // Replace whatever currently covers this subject for this class, so a
-        // subject never ends up with two teachers racing to be printed.
-        let del = supabase
-            .from('subject_teacher_assignments')
-            .delete()
-            .eq('subject_id', subject_id)
-            .eq('grade_id', grade_id)
-            .eq('academic_year_id', yearId);
-        del = grade_stream_id ? del.eq('grade_stream_id', grade_stream_id) : del.is('grade_stream_id', null);
-        await del;
-
-        // Clearing the teacher is a valid outcome — the subject prints no name.
-        if (!teacher_user_id) return NextResponse.json({ success: true, cleared: true });
-
-        const { data: target } = await supabase
-            .from('users')
-            .select('id, school_id')
-            .eq('id', teacher_user_id)
-            .maybeSingle();
-        if (!target || target.school_id !== schoolId) {
-            return NextResponse.json({ error: 'That teacher is not in your school.' }, { status: 404 });
+        if (academic_year_id && academic_year_id !== yearId) {
+            return NextResponse.json({ error: 'The academic year changed. Refresh before assigning a teacher.' }, { status: 409 });
         }
+        if (grade_stream_id) {
+            const { data: stream } = await supabase.from('grade_streams').select('id')
+                .eq('id', grade_stream_id).eq('grade_id', grade_id).eq('school_id', schoolId).maybeSingle();
+            if (!stream) return NextResponse.json({ error: 'Choose a stream in this class.' }, { status: 400 });
+        }
+
+        let match = supabase.from('subject_teacher_assignments').select('id')
+            .eq('subject_id', subject_id).eq('grade_id', grade_id).eq('academic_year_id', yearId);
+        match = grade_stream_id ? match.eq('grade_stream_id', grade_stream_id) : match.is('grade_stream_id', null);
+        const { data: existing, error: matchError } = await match;
+        if (matchError) throw new Error('Could not check the existing assignment.');
+        if (teacher_user_id === null) {
+            if (existing?.length) {
+                const { error } = await supabase.from('subject_teacher_assignments').delete()
+                    .eq('academic_year_id', yearId).in('id', existing.map(row => row.id));
+                if (error) throw new Error('Could not remove the assignment.');
+            }
+            return NextResponse.json({ success: true, cleared: true });
+        }
+
+        // Validate the new teacher before touching the previous assignment.
+        const { data: target } = await supabase.from('users').select('id')
+            .eq('id', teacher_user_id).eq('school_id', schoolId).eq('is_active', true)
+            .in('role', ['CLASS_TEACHER', 'SUBJECT_TEACHER', 'ADMIN']).maybeSingle();
+        if (!target) return NextResponse.json({ error: 'Choose an active teacher in your school.' }, { status: 404 });
 
         // A teacher only gets a subject_teachers row when they first hold a
         // subject, so create it on demand rather than requiring the invite flow.
@@ -240,6 +254,16 @@ export async function PATCH(request: NextRequest) {
                 return NextResponse.json({ error: 'Could not create the teacher record.' }, { status: 500 });
             }
             teacher = created;
+        }
+
+        if (existing?.length === 1) {
+            const { data: saved, error } = await supabase.from('subject_teacher_assignments')
+                .update({ subject_teacher_id: teacher.id }).eq('id', existing[0].id).eq('academic_year_id', yearId).select('id').single();
+            if (error || !saved) return NextResponse.json({ error: 'Could not change the assignment. Refresh and try again.' }, { status: 409 });
+            return NextResponse.json({ success: true });
+        }
+        if (existing && existing.length > 1) {
+            return NextResponse.json({ error: 'Multiple teachers are assigned here. Clear the assignment first, then choose one teacher.' }, { status: 409 });
         }
 
         const { error: insertError } = await supabase.from('subject_teacher_assignments').insert({

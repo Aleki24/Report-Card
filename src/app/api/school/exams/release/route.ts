@@ -3,7 +3,7 @@ import { getCaller } from '@/lib/auth-server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
 import { isUuid } from '@/lib/postgrest';
 import { STAFF_TEACHING_ROLES, isRoleIn } from '@/lib/roles';
-import { getTeacherPermissions, isExamVisibleToTeacher } from '@/lib/teacher-utils';
+import { examPermissionsByYear, canReleaseExam } from '@/lib/teacher-utils';
 import { RELEASE_BATCH, type ReleaseResponse } from '@/lib/release-ready';
 
 /**
@@ -33,18 +33,18 @@ export async function POST(request: NextRequest) {
   }
 
   const supabase = createSupabaseAdmin();
-  const [{ data: exams, error: examsError }, { data: totals, error: totalsError }, perms] = await Promise.all([
+  const [{ data: exams, error: examsError }, { data: totals, error: totalsError }] = await Promise.all([
     supabase
       .from('exams')
-      .select('id, status, created_by_teacher_id, grade_id, grade_stream_id, subject_id')
+      .select('id, academic_year_id, status, created_by_teacher_id, grade_id, grade_stream_id, subject_id')
       .eq('school_id', schoolId)
       .in('id', ids),
     // One grouped count for every paper (marks per exam).
     supabase.rpc('exam_mark_totals', { p_school_id: schoolId, p_exam_ids: ids }),
-    caller.role === 'ADMIN' ? Promise.resolve(null) : getTeacherPermissions(caller.userId),
   ]);
   if (examsError || totalsError) return NextResponse.json({ error: 'Could not load these exams.' }, { status: 500 });
 
+  const perms = caller.role === 'ADMIN' ? null : await examPermissionsByYear(caller.userId, exams ?? []);
   const marked = new Set(((totals ?? []) as { exam_id: string; mark_count: number }[]).filter(t => Number(t.mark_count) > 0).map(t => t.exam_id));
   const found = new Map((exams ?? []).map(e => [e.id as string, e]));
   const failures: ReleaseResponse['failures'] = [];
@@ -52,8 +52,8 @@ export async function POST(request: NextRequest) {
   for (const id of ids) {
     const exam = found.get(id);
     if (!exam) failures.push({ id, reason: 'Exam not found' });
-    else if (exam.status === 'APPROVED') continue; // already released: nothing to do
-    else if (perms && !isExamVisibleToTeacher(exam, perms, caller.userId)) failures.push({ id, reason: 'Only the teacher who entered these marks (or an admin) can release them.' });
+    else if (perms && !canReleaseExam(exam, perms.get(exam.academic_year_id))) failures.push({ id, reason: 'Only a teacher assigned the whole paper or an admin can release it.' });
+    else if (exam.status === 'APPROVED') continue;
     else if (!marked.has(id)) failures.push({ id, reason: 'No marks entered yet.' });
     else toRelease.push(id);
   }

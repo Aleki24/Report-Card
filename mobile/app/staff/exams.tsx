@@ -43,12 +43,16 @@ export default function ExamsScreen() {
 function ExamsContent() {
     const params = useLocalSearchParams<{ tab?: string; exam?: string; term?: string }>();
     const router = useRouter();
-    const [tab, setTab] = useState<Tab>(parseTab(params.tab));
+    const { role, profile } = useCurrentUser();
+    const subject = role === 'SUBJECT_TEACHER';
+    const tabs = subject ? TABS.filter(t => t.value !== 'all') : TABS;
+    const [requestedTab, setTab] = useState<Tab>(parseTab(params.tab));
+    const tab = subject && requestedTab === 'all' ? 'results' : requestedTab;
     const [exam, setExam] = useState<ExamSlot | null>(null);
     const [pickerKey, setPickerKey] = useState(0);
     const [publishKey, setPublishKey] = useState(0);
     // What the dashboard's "ready to release" card counted, shown first on Publish.
-    const ready = useApiQuery<ReadyPaper[]>(tab === 'publish' ? '/api/school/exams?ready=1' : null);
+    const ready = useApiQuery<ReadyPaper[]>(tab === 'publish' && !subject ? '/api/school/exams?ready=1' : null);
     const structure = useAcademicStructure();
 
     // Tab screens stay mounted, so a later deep link (?tab=results) must switch tabs too.
@@ -57,7 +61,7 @@ function ExamsContent() {
     }, [params.tab]);
 
     // ?exam=<id>&term=<id> (the dashboard's marking list) opens that exam's mark sheet directly.
-    const linked = useExams(params.exam ? { term_id: params.term ?? null } : null);
+    const linked = useExams(params.exam ? { term_id: params.term ?? null, mine: subject ? '1' : undefined } : null);
     useEffect(() => {
         if (!params.exam) return;
         const found = linked.exams.find((e) => e.id === params.exam);
@@ -70,7 +74,6 @@ function ExamsContent() {
         }
     }, [params.exam, params.tab, linked.exams, router]);
 
-    const { role } = useCurrentUser();
     const api = useApi();
     // Admins see every class (grades the school has a class in), not just those with exams already.
     const allClasses = useMemo(() => {
@@ -94,10 +97,10 @@ function ExamsContent() {
 
     return (
         <Screen header={<ProfileBar />}>
-            <ScreenHeader title="Exams & Marks" description="Enter marks, review results and release them." />
-            <SegmentedTabs tabs={TABS} value={tab} onChange={selectTab} />
+            <ScreenHeader title="Exams & Marks" description={subject ? "Mark, review and release your assigned papers." : "Enter marks, review results and release them."} />
+            <SegmentedTabs tabs={tabs} value={tab} onChange={selectTab} />
 
-            {tab === 'publish' ? (
+            {tab === 'publish' && !subject ? (
                 <>
                     <ReadyToRelease papers={ready.data} error={ready.error} onRetry={ready.reload} onReleased={() => { ready.reload(); setPublishKey((k) => k + 1); }} />
                     <PublishList key={publishKey} onChanged={ready.reload} />
@@ -120,6 +123,7 @@ function ExamsContent() {
                             onEdit={() => setTab('entry')}
                             onChanged={(status) => {
                                 setExam({ ...exam, status });
+                                ready.reload();
                                 setPickerKey((k) => k + 1);
                             }}
                         />
@@ -127,15 +131,16 @@ function ExamsContent() {
                 </>
             ) : (
                 <ExamPicker
-                    key={pickerKey}
+                    key={[profile?.school_id, profile?.id, role, pickerKey].join(':')}
+                    subjectView={subject ? tab === 'publish' ? 'publish' : tab === 'results' ? 'results' : 'entry' : undefined}
                     allClasses={role === 'ADMIN' ? allClasses : undefined}
                     fillGaps={role === 'ADMIN' ? fillGaps : undefined}
                     // Teachers entering marks go straight to the exam the school opened.
                     followOpen={tab === 'entry' && role !== 'ADMIN'}
                     manageOpen={tab === 'entry'}
                     onSelect={(e) => setExam(e)}
-                    emptyAction={(term, reload) => <SeedExamsButton term={term} onDone={reload} />}
-                    headerAction={(term, reload) => <CreateExamToggle term={term} structure={structure.data} onCreated={reload} />}
+                    emptyAction={role === 'ADMIN' ? (term, reload) => <SeedExamsButton term={term} onDone={reload} /> : undefined}
+                    headerAction={role === 'ADMIN' ? (term, reload) => <CreateExamToggle term={term} structure={structure.data} onCreated={reload} /> : undefined}
                 />
             )}
         </Screen>

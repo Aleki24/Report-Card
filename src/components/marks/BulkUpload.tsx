@@ -153,7 +153,7 @@ export function BulkUpload({ examId, subjectId, gradeStreamId, gradeId }: Props)
 
             // 2. Resolve student IDs from admission numbers
             //    (subject-scoped so out-of-subject learners land in "missing")
-            const studentRes = await fetch(examRosterUrl({ subjectId, gradeStreamId, gradeId }));
+            const studentRes = await fetch(examRosterUrl({ examId, subjectId, gradeStreamId, gradeId }));
             const studentJson = await studentRes.json();
             const studentsData = studentJson.data || [];
 

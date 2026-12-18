@@ -93,9 +93,10 @@ export default function MarkingProgressPanel({ items, termName, loading, limit =
                 </div>
             ) : items.length === 0 ? (
                 <div className="flex flex-col items-center gap-2 py-10 text-center">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-muted text-muted-foreground"><ClipboardList size={20} aria-hidden /></span>
+                    <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-500/10 text-primary"><ClipboardList size={20} aria-hidden /></span>
                     <p className="text-sm font-semibold">No exams to mark yet</p>
-                    <p className="max-w-xs text-xs text-muted-foreground">No exams for your subjects yet.</p>
+                    <p className="max-w-xs text-xs text-muted-foreground">Choose another term or check your assigned subjects and classes.</p>
+                    <Link href="/dashboard/exams-marks" className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-primary">View my papers <ArrowRight size={15} /></Link>
                 </div>
             ) : (
                 <>

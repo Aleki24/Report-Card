@@ -268,6 +268,8 @@ export interface SubjectTeacherStats {
 // ── Staff: academic structure ──────────────────────────────
 
 export interface Term {
+    teaching?: string[];
+    academic_year_name?: string | null;
     id: string;
     name: string;
     academic_year_id: string;
@@ -359,6 +361,7 @@ export type ExamStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED';
 
 /** GET /api/school/exams */
 export interface ExamSlot {
+    can_release?: boolean;
     id: string;
     name: string;
     exam_type: string;

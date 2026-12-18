@@ -78,17 +78,14 @@ function validateSinglePaperScore(
 
 /**
  * A stream's subject teacher records that stream's marks — not the stream
- * next door, even on an exam set for the whole grade. The exam's creator
- * keeps full access to it. Returns the 403 to send, or null when allowed.
+ * next door, even on an exam set for the whole grade. Returns the 403 to send, or null when allowed.
  */
 async function streamDenial(
   perms: TeacherPermissions,
-  exam: { subject_id: string; created_by_teacher_id: string | null },
-  userId: string,
+  exam: { subject_id: string; grade_id: string; grade_stream_id: string | null },
   studentIds: string[],
 ): Promise<NextResponse | null> {
-  if (exam.created_by_teacher_id === userId) return null;
-  const allowed = await markableStudentIds(perms, exam.subject_id, studentIds);
+  const allowed = await markableStudentIds(perms, exam.subject_id, studentIds, exam);
   return studentIds.every(id => allowed.has(id))
     ? null
     : NextResponse.json({ error: 'You can only enter marks for learners in the streams you teach this subject in.' }, { status: 403 });
@@ -132,11 +129,11 @@ export async function GET(request: NextRequest) {
       if (!exam || exam.school_id !== schoolId) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
-      const perms = await getTeacherPermissions(userId);
-      if (!isExamVisibleToTeacher(exam, perms, userId)) {
+      const perms = await getTeacherPermissions(userId, exam.academic_year_id);
+      if (!isExamVisibleToTeacher(exam, perms)) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
-      if (exam.created_by_teacher_id !== userId) teacherScope = { perms, subjectId: exam.subject_id };
+      teacherScope = { perms, subjectId: exam.subject_id };
     }
 
     // School-scope through the join rather than pre-fetching every student id
@@ -252,11 +249,11 @@ export async function POST(request: NextRequest) {
     }
 
     if (userProfile.role === 'CLASS_TEACHER' || userProfile.role === 'SUBJECT_TEACHER') {
-      const perms = await getTeacherPermissions(userId);
-      if (!isExamVisibleToTeacher(exam, perms, userId)) {
+      const perms = await getTeacherPermissions(userId, exam.academic_year_id);
+      if (!isExamVisibleToTeacher(exam, perms)) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
-      const denial = await streamDenial(perms, exam, userId, submittedIds);
+      const denial = await streamDenial(perms, exam, submittedIds);
       if (denial) return denial;
     }
 
@@ -460,11 +457,11 @@ export async function PATCH(request: NextRequest) {
       if (!exam || exam.school_id !== schoolId) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
-      const perms = await getTeacherPermissions(userId);
-      if (!isExamVisibleToTeacher(exam, perms, userId)) {
+      const perms = await getTeacherPermissions(userId, exam.academic_year_id);
+      if (!isExamVisibleToTeacher(exam, perms)) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
-      const denial = await streamDenial(perms, exam, userId, [markCheck.student_id as string]);
+      const denial = await streamDenial(perms, exam, [markCheck.student_id as string]);
       if (denial) return denial;
     }
     
@@ -582,13 +579,13 @@ export async function DELETE(request: NextRequest) {
       if (!exam || exam.school_id !== schoolId) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
-      const perms = await getTeacherPermissions(userId);
-      if (!isExamVisibleToTeacher(exam, perms, userId)) {
+      const perms = await getTeacherPermissions(userId, exam.academic_year_id);
+      if (!isExamVisibleToTeacher(exam, perms)) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
       // Same stream rule as saving: seeing a grade-wide exam does not let a
       // teacher remove marks in a stream they don't teach.
-      const denial = await streamDenial(perms, exam, userId, [markCheck.student_id as string]);
+      const denial = await streamDenial(perms, exam, [markCheck.student_id as string]);
       if (denial) return denial;
     }
 

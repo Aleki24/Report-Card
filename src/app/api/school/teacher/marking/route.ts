@@ -47,7 +47,7 @@ async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data
  * their learners already have a mark. Drives the "My marking" panel on the
  * teacher dashboard, so a teacher sees what is left and opens it in one tap.
  */
-export async function GET() {
+export async function GET(request: Request) {
     try {
         const caller = await getCaller();
         if (!caller) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -59,7 +59,7 @@ export async function GET() {
 
         const { data: terms, error: termsError } = await supabase
             .from('terms')
-            .select('id, name, start_date, end_date, is_current')
+            .select('id, academic_year_id, name, start_date, end_date, is_current')
             .eq('school_id', schoolId)
             .order('start_date');
         if (termsError) throw new Error(termsError.message);
@@ -81,12 +81,16 @@ export async function GET() {
                 `)
                 .eq('school_id', schoolId)
                 .eq('term_id', term.id),
-            getTeacherPermissions(userId),
+            getTeacherPermissions(userId, term.academic_year_id),
             readExamWindows(supabase, schoolId, term.id),
         ]);
         if (examsError) throw new Error(examsError.message);
 
-        const exams = ((examRows ?? []) as unknown as ExamRow[]).filter(e => isExamVisibleToTeacher(e, perms, userId));
+        if (new URL(request.url).searchParams.get('mine') === '1') {
+            perms.isClassTeacher = false;
+            perms.classTeacherStreams = [];
+        }
+        const exams = ((examRows ?? []) as unknown as ExamRow[]).filter(e => isExamVisibleToTeacher(e, perms));
         if (exams.length === 0) return NextResponse.json(empty);
 
         const openByGrade = new Map(windows.map(w => [w.grade_id, w.exam_type]));
@@ -132,8 +136,7 @@ export async function GET() {
                     const streamId = s.current_grade_stream_id;
                     if (!streamId) return false;
                     if (exam.grade_stream_id ? streamId !== exam.grade_stream_id : gradeOfStream.get(streamId) !== exam.grade_id) return false;
-                    return exam.created_by_teacher_id === userId
-                        || canTeacherMarkStudent(perms, exam.subject_id, { current_grade_stream_id: streamId, grade_id: gradeOfStream.get(streamId) ?? null });
+                    return canTeacherMarkStudent(perms, exam.subject_id, { current_grade_stream_id: streamId, grade_id: gradeOfStream.get(streamId) ?? null });
                 });
                 roster = (await subjectTakers(supabase, exam.subject_id, inClass)).students.map(s => s.id);
                 rosterCache.set(cacheKey, roster);

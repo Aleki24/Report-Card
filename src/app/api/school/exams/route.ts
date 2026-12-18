@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { customExamTypeCode, isBuiltInExamType, isValidExamType } from '@/lib/exam-types';
 import { isSubjectOfferedAtGrade } from '@/lib/curriculum-bands';
+import { canReleaseExam, examPermissionsByYear, isExamVisibleToTeacher } from '@/lib/teacher-utils';
 import { auth } from '@clerk/nextjs/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
 import { SCHOOL_SUBJECT_VIEW } from '@/lib/school-subjects';
@@ -10,6 +11,8 @@ import { isTaughtInGrade, seniorSubjectsTaught } from '@/lib/senior-subjects';
 
 /** The fields of an exam row that say which class and subject it is for. */
 interface PlacedExam {
+  academic_year_id: string;
+  grade_stream_id: string | null;
   grade_id: string;
   subject_id: string;
   grades: { code: string | null; name_display: string | null } | { code: string | null; name_display: string | null }[] | null;
@@ -45,6 +48,7 @@ export async function GET(request: NextRequest) {
     if (!schoolId) return NextResponse.json({ data: [] });
 
     const { searchParams } = new URL(request.url);
+    const mine = searchParams.get('mine') === '1';
     const streamId = searchParams.get('stream_id');
     const gradeId = searchParams.get('grade_id');
     let termId = searchParams.get('term_id');
@@ -77,7 +81,7 @@ export async function GET(request: NextRequest) {
       let query = supabase
         .from('exams')
         .select(`
-          id, name, exam_type, max_score, exam_date, grade_stream_id, grade_id, subject_id, term_id, created_by_teacher_id,
+          id, academic_year_id, name, exam_type, max_score, exam_date, grade_stream_id, grade_id, subject_id, term_id, created_by_teacher_id,
           status, published_by, published_at, approved_by,${ready ? '\n          exam_marks ( count ),' : ''}
           subjects:subject_id ( name, code, category, subject_type ),
           grades:grade_id ( name_display, code ),
@@ -126,15 +130,21 @@ export async function GET(request: NextRequest) {
     // The teacher's own exams, and which Senior School electives each class
     // takes, side by side: each is a round trip to the database.
     const seniorGrades = new Map((rows as unknown as PlacedExam[]).map(e => [e.grade_id, { id: e.grade_id, code: embedOne(e.grades)?.code ?? null, name_display: embedOne(e.grades)?.name_display ?? null }]));
-    const [visible, taught] = await Promise.all([
-      (async () => {
-        if (auth.role === 'ADMIN') return rows;
-        const { getTeacherPermissions, isExamVisibleToTeacher } = await import('@/lib/teacher-utils');
-        const perms = await getTeacherPermissions(auth.userId);
-        return rows.filter((exam: any) => isExamVisibleToTeacher(exam, perms, auth.userId));
-      })(),
+    const [byYear, taught] = await Promise.all([
+      auth.role === 'ADMIN' ? null : examPermissionsByYear(auth.userId, rows as unknown as PlacedExam[]),
       seniorSubjectsTaught(supabase, schoolId, [...seniorGrades.values()]),
     ]);
+    if (mine && byYear) {
+      // In the subject workspace even a dual-role account sees only subject duties.
+      for (const perms of byYear.values()) perms.isClassTeacher = false;
+    }
+    const visible = byYear ? rows.filter(row => {
+      const exam = row as unknown as PlacedExam;
+      const perms = byYear.get(exam.academic_year_id);
+      if (!isExamVisibleToTeacher(exam, perms)) return false;
+      if (streamId && !isExamVisibleToTeacher({ ...exam, grade_stream_id: streamId }, perms)) return false;
+      return !ready || canReleaseExam(exam, perms);
+    }) : rows;
 
     // Senior School papers for electives a class doesn't take, seeded before
     // that was checked. Hidden unless someone has entered a mark in one —
@@ -158,6 +168,7 @@ export async function GET(request: NextRequest) {
       max_score: e.max_score,
       exam_date: e.exam_date,
       subject_id: e.subject_id,
+      can_release: !byYear || canReleaseExam(e, byYear.get(e.academic_year_id)),
       subject_name: e.subjects?.name || 'N/A',
       subject_code: e.subjects?.code || '',
       subject_category: e.subjects?.category || '',

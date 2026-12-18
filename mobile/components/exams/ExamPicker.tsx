@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
+import { ReadyToRelease } from './ReadyToRelease';
+import { useApiQuery } from '@/lib/useApiQuery';
+import type { ReadyPaper } from '@shared/release-ready';
+import { SubjectPapers } from './SubjectPapers';
+import { termLabel } from '@shared/marks/teaching';
 import { Badge, Button, ButtonRow, Card, ChipSelect, FilterGrid, EmptyState, ErrorBanner, ListCard, ListRow, LoadingView, Notice } from '@/components/ui';
 import { fonts, spacing, useTheme } from '@/lib/theme';
 import { useApi } from '@/lib/api';
@@ -21,6 +26,7 @@ import { useCurrentUser } from '@/lib/UserContext';
  * teacher with one class and one subject lands straight on their exam.
  */
 export function ExamPicker({
+    subjectView,
     onSelect,
     emptyAction,
     renderBadge,
@@ -30,6 +36,7 @@ export function ExamPicker({
     followOpen = false,
     manageOpen = false,
 }: {
+    subjectView?: 'entry' | 'results' | 'publish';
     onSelect: (exam: ExamSlot, term: Term | null) => void;
     /** Shown when the term has no exams (the admin's "set up exams" button). */
     emptyAction?: (term: Term, reload: () => void) => React.ReactNode;
@@ -55,11 +62,13 @@ export function ExamPicker({
     const { colors } = useTheme();
     const filled = useRef(new Set<string>());
     const [filling, setFilling] = useState(false);
-    const { terms, activeTermId, loading: termsLoading, error: termsError, reload: reloadTerms } = useTerms();
+    const { terms, activeTermId, loading: termsLoading, error: termsError, reload: reloadTerms } = useTerms(!!subjectView);
     const [termId, setTermId] = useState<string | null>(null);
-    const effectiveTermId = termId ?? activeTermId;
-    const { exams, loading, error, reload } = useExams(effectiveTermId ? { term_id: effectiveTermId } : null);
+    const effectiveTermId = termId ?? activeTermId ?? terms[0]?.id ?? null;
+    const { exams, loading, error, reload } = useExams(effectiveTermId ? { term_id: effectiveTermId, mine: subjectView ? '1' : undefined } : null);
 
+    const ready = useApiQuery<ReadyPaper[]>(subjectView === 'publish' && effectiveTermId && effectiveTermId === activeTermId
+        ? '/api/school/exams?ready=1&mine=1' : null, { private: true });
     const [examType, setExamType] = useState<string | null>(null);
     const [gradeId, setGradeId] = useState<string | null>(null);
     // A teacher choosing an exam themselves: a CAT, a correction, another term.
@@ -151,11 +160,14 @@ export function ExamPicker({
         <>
             <ChipSelect
                 label="Term"
-                options={terms.map((t) => ({ value: t.id, label: t.id === activeTermId ? `${t.name} • active` : t.name }))}
+                options={terms.map((t) => ({ value: t.id, label: t.id === activeTermId ? `${termLabel(t)} • active` : termLabel(t) }))}
                 value={effectiveTermId}
                 onChange={setTermId}
             />
 
+            {subjectView === 'publish' && effectiveTermId === activeTermId && (
+                <ReadyToRelease papers={ready.data} error={ready.error} onRetry={ready.reload} onReleased={() => { ready.reload(); reload(); }} />
+            )}
             {manageOpen && open.data?.canOpen && open.data.termId === effectiveTermId && open.data.classes.length > 0 ? (
                 <>
                     <ExamWindowsCard info={open.data} onSaved={() => { open.reload(); reload(); }} />
@@ -182,7 +194,13 @@ export function ExamPicker({
             {error ? <ErrorBanner message={error} onRetry={reload} /> : null}
             {loading ? (
                 <LoadingView />
-            ) : types.length === 0 ? (
+            ) : subjectView ? (error ? null : (
+                <SubjectPapers key={subjectView + effectiveTermId} view={subjectView} papers={exams} terms={terms} term={term} windows={open.windows}
+                    onSelect={paper => onSelect(paper, term)} onTerm={setTermId} onRefresh={() => { reload(); reloadTerms(); open.reload(); }}
+                    request={manageOpen && !open.data?.canOpen && activeTermId === effectiveTermId && unasked.length > 0 ? (
+                        <Button size="sm" variant="secondary" label="Ask school to open marking" loading={asking} onPress={() => void askFor(unasked)} />
+                    ) : null} requestError={askError} />
+            )) : types.length === 0 ? (
                 <Card>
                     <EmptyState
                         title={`No exams set up for ${term?.name ?? 'this term'}`}
@@ -256,7 +274,7 @@ export function ExamPicker({
                     </FilterGrid>
                 </>
             )}
-            {!loading && types.length > 0 ? (
+            {!subjectView && !loading && types.length > 0 ? (
                 <>
                     {effectiveGrade && effectiveType ? (
                         <>

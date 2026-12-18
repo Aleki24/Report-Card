@@ -1,3 +1,4 @@
+import { resumeKey } from '@/lib/marks/teaching';
 import type { ExamWindow } from '@/lib/exam-windows';
 
 /**
@@ -6,7 +7,7 @@ import type { ExamWindow } from '@/lib/exam-windows';
  */
 
 export interface MySubjectItem { id: string; code: string; name: string; academic_level_id: string; category?: string; }
-export interface Term { id: string; name: string; academic_year_id: string; academic_year_name?: string | null; is_current: boolean; }
+export interface Term { teaching?: string[]; id: string; name: string; academic_year_id: string; academic_year_name?: string | null; is_current: boolean; }
 export interface AcademicLevel { id: string; code: string; name: string; }
 export interface GradeItem { id: string; code?: string | null; name_display: string; academic_level_id: string; }
 export interface ExamSlot {
@@ -17,7 +18,8 @@ export interface ExamSlot {
   grade_id: string; grade_name: string; term_id: string;
   grade_stream_id?: string | null; grade_stream_name?: string | null;
   /** APPROVED once results are released to learners and parents. */
-  status?: string;
+  can_release?: boolean;
+  status?: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED';
 }
 /** A subject shown in the picker; `hasExam` is false for a teacher's subject with no exam slot yet. */
 export interface SubjectChoice { subject_id: string; subject_name: string; subject_code: string; subject_category: string; hasExam: boolean; }
@@ -25,25 +27,16 @@ export interface SubjectChoice { subject_id: string; subject_name: string; subje
 export type EntryMode = 'manual' | 'bulk' | 'scan';
 
 /** The last exam opened here, so a teacher can pick up where they left off. */
-export interface LastExam { termId: string; examId: string; label: string; }
-const LAST_EXAM_KEY = 'skulbase:mark-entry:last:v1';
-
-export function readLastExam(): LastExam | null {
-  try {
-    const raw = window.localStorage.getItem(LAST_EXAM_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Partial<LastExam>) : null;
-    return parsed?.termId && parsed.examId && parsed.label ? { termId: parsed.termId, examId: parsed.examId, label: parsed.label } : null;
-  } catch {
-    return null;
-  }
+export function readLastExam(school: string, user: string, term: string): string {
+  try { return window.localStorage.getItem(resumeKey(school, user, term)) || ''; } catch { return ''; }
 }
 
-export function writeLastExam(value: LastExam): void {
-  try { window.localStorage.setItem(LAST_EXAM_KEY, JSON.stringify(value)); } catch { /* private mode: nothing to remember */ }
+export function writeLastExam(school: string, user: string, exam: ExamSlot): void {
+  try { window.localStorage.setItem(resumeKey(school, user, exam.term_id), exam.id); } catch { /* private mode */ }
 }
 
-export async function fetchTermExams(termId: string): Promise<ExamSlot[]> {
-  const res = await fetch(`/api/school/exams?term_id=${encodeURIComponent(termId)}`, { cache: 'no-store' });
+export async function fetchTermExams(termId: string, mine = false): Promise<ExamSlot[]> {
+  const res = await fetch('/api/school/exams?term_id=' + encodeURIComponent(termId) + (mine ? '&mine=1' : ''), { cache: 'no-store' });
   const json = (await res.json().catch(() => null)) as { data?: ExamSlot[]; error?: string } | null;
   // Throw rather than return []: an empty list reads as "no exams set up yet"
   // and invites an admin to set the term up again.

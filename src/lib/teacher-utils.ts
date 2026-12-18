@@ -1,3 +1,5 @@
+import { assignedStreams } from './marks/teaching-scope';
+import { embedOne, fetchAllRows } from './postgrest';
 import { createSupabaseAdmin } from './supabase-admin';
 
 export type TeacherPermissions = {
@@ -12,7 +14,28 @@ export type TeacherPermissions = {
   }[];
 };
 
-export async function getTeacherPermissions(userId: string): Promise<TeacherPermissions> {
+/** Year ids come from school-scoped terms or validated school years. */
+export async function teachingDuties(userId: string, schoolId: string, years: string[]) {
+  const db = createSupabaseAdmin();
+  const { data: teacher, error } = await db.from('subject_teachers').select('id').eq('user_id', userId).maybeSingle();
+  if (error) throw new Error('Could not check the teaching account.');
+  if (!teacher) return [];
+  const [{ rows, error: dutyError }, { rows: streams, error: streamError }] = await Promise.all([
+    fetchAllRows(() => db.from('subject_teacher_assignments')
+      .select('id, academic_year_id, grade_id, grade_stream_id, subject_id, subject_teacher_id, subjects(name), grades(name_display)')
+      .in('academic_year_id', years).order('id')),
+    fetchAllRows(() => db.from('grade_streams').select('id, grade_id, full_name').eq('school_id', schoolId).order('id')),
+  ]);
+  if (dutyError || streamError) throw new Error('Could not load teaching assignments.');
+  const names = new Map(streams.map(s => [s.id, s.full_name]));
+  return assignedStreams(rows, streams, teacher.id).map(row => ({
+    academic_year_id: row.academic_year_id, grade_id: row.grade_id,
+    subject_id: row.subject_id, grade_stream_id: row.grade_stream_id,
+    subject: embedOne(row.subjects)?.name?.trim(), group: names.get(row.grade_stream_id) || embedOne(row.grades)?.name_display,
+  }));
+}
+
+export async function getTeacherPermissions(userId: string, academicYearId?: string): Promise<TeacherPermissions> {
   const supabase = createSupabaseAdmin();
   
   const perms: TeacherPermissions = {
@@ -23,74 +46,36 @@ export async function getTeacherPermissions(userId: string): Promise<TeacherPerm
     subjectTeacherAssignments: [],
   };
 
-  // Get user's school to find current academic year
+  // An exam belongs to its own school year, even after next year is set up.
   const { data: userData } = await supabase
     .from('users')
     .select('school_id')
     .eq('id', userId)
     .single();
 
-  let currentYearId: string | null = null;
-  if (userData?.school_id) {
-    const { data: currentYear } = await supabase
-      .from('academic_years')
-      .select('id')
-      .eq('school_id', userData.school_id)
-      .order('start_date', { ascending: false })
-      .limit(1)
-      .single();
-    currentYearId = currentYear?.id ?? null;
-  }
+  if (!userData?.school_id) return perms;
+  let year = supabase.from('academic_years').select('id').eq('school_id', userData.school_id);
+  if (academicYearId) year = year.eq('id', academicYearId);
+  const { data: currentYear, error: yearError } = await year.order('start_date', { ascending: false }).limit(1).maybeSingle();
+  if (yearError) throw new Error('Could not load the school year.');
+  if (!currentYear) return perms;
+  const currentYearId = currentYear.id;
 
   // 1. Check class teacher - filter by current academic year
-  let classQuery = supabase
+  const classQuery = supabase
     .from('class_teachers')
     .select('current_grade_stream_id, grade_streams(grade_id), academic_year_id')
-    .eq('user_id', userId);
+    .eq('user_id', userId).eq('academic_year_id', currentYearId);
 
-  const { data: classTeacherData } = await classQuery;
-
-  // Filter to current year if available
-  const filteredClassData = currentYearId 
-    ? (classTeacherData ?? []).filter(ct => ct.academic_year_id === currentYearId)
-    : classTeacherData ?? [];
-
-  if (filteredClassData && filteredClassData.length > 0) {
-    perms.isClassTeacher = true;
-    perms.classTeacherStreams = filteredClassData.map(r => r.current_grade_stream_id);
-    perms.classTeacherGrades = Array.from(new Set(filteredClassData.map(r => (r.grade_streams as any)?.grade_id).filter(Boolean)));
-  }
-
-  // 2. Check subject teacher
-  const { data: subjectTeacherData } = await supabase
-    .from('subject_teachers')
-    .select('id')
-    .eq('user_id', userId)
-    .single();
-
-  if (subjectTeacherData) {
-    let assignmentsQuery = supabase
-      .from('subject_teacher_assignments')
-      .select('subject_id, grade_id, grade_stream_id, academic_year_id')
-      .eq('subject_teacher_id', subjectTeacherData.id);
-
-    const { data: assignments } = await assignmentsQuery;
-
-    // Filter to current year if available
-    const filteredAssignments = currentYearId
-      ? (assignments ?? []).filter(a => a.academic_year_id === currentYearId)
-      : assignments ?? [];
-      
-    if (filteredAssignments && filteredAssignments.length > 0) {
-      perms.isSubjectTeacher = true;
-      perms.subjectTeacherAssignments = filteredAssignments.map(a => ({
-        subject_id: a.subject_id,
-        grade_id: a.grade_id,
-        grade_stream_id: a.grade_stream_id,
-      }));
-    }
-  }
-
+  const [{ data: classes, error }, duties] = await Promise.all([
+    classQuery, teachingDuties(userId, userData.school_id, [currentYearId]),
+  ]);
+  if (error) throw new Error('Could not load assigned classes.');
+  perms.isClassTeacher = !!classes?.length;
+  perms.classTeacherStreams = (classes ?? []).map(r => r.current_grade_stream_id);
+  perms.classTeacherGrades = [...new Set((classes ?? []).map(r => embedOne(r.grade_streams)?.grade_id).filter(Boolean))];
+  perms.isSubjectTeacher = duties.length > 0;
+  perms.subjectTeacherAssignments = duties.map(({ grade_id, subject_id, grade_stream_id }) => ({ grade_id, subject_id, grade_stream_id }));
   return perms;
 }
 
@@ -116,29 +101,12 @@ export function isStudentVisibleToTeacher(student: any, perms: TeacherPermission
   return false;
 }
 
-// Utility to check if an exam is visible to a teacher
-export function isExamVisibleToTeacher(exam: any, perms: TeacherPermissions, userId?: string) {
-  if (userId && exam.created_by_teacher_id === userId) return true;
+export { isExamVisibleToTeacher, canReleaseExam } from './marks/paper-access';
 
-  if (perms.isClassTeacher) {
-    // Class teacher sees exams for their stream OR exams for their grade (all streams)
-    if (exam.grade_stream_id && perms.classTeacherStreams.includes(exam.grade_stream_id)) return true;
-    if (!exam.grade_stream_id && perms.classTeacherGrades.includes(exam.grade_id)) return true;
-  }
-  
-  if (perms.isSubjectTeacher) {
-    // Subject teacher sees an exam if they teach the same subject
-    // for the same grade (regardless of specific stream assignment)
-    const matchesAssignment = perms.subjectTeacherAssignments.some(a => {
-      if (a.subject_id !== exam.subject_id || a.grade_id !== exam.grade_id) return false;
-      // A single-stream exam belongs to that stream's teacher; a stream
-      // assignment elsewhere in the grade doesn't reach it.
-      return !exam.grade_stream_id || !a.grade_stream_id || a.grade_stream_id === exam.grade_stream_id;
-    });
-    if (matchesAssignment) return true;
-  }
-  
-  return false;
+/** Resolve mixed-year lists once per school year, never against the newest year. */
+export async function examPermissionsByYear(userId: string, exams: readonly { academic_year_id: string }[]) {
+  const years = [...new Set(exams.map(e => e.academic_year_id).filter(Boolean))];
+  return new Map(await Promise.all(years.map(async id => [id, await getTeacherPermissions(userId, id)] as const)));
 }
 
 export function isStreamVisibleToTeacher(stream: any, perms: TeacherPermissions) {
@@ -198,7 +166,7 @@ export function canTeacherMarkStudent(perms: TeacherPermissions, subjectId: stri
 }
 
 /** The ids, of those given, whose `subjectId` marks this teacher may record. */
-export async function markableStudentIds(perms: TeacherPermissions, subjectId: string, studentIds: string[]): Promise<Set<string>> {
+export async function markableStudentIds(perms: TeacherPermissions, subjectId: string, studentIds: string[], exam?: { grade_id: string; grade_stream_id: string | null }): Promise<Set<string>> {
   if (studentIds.length === 0) return new Set();
   const { data, error } = await createSupabaseAdmin()
     .from('students')
@@ -209,6 +177,7 @@ export async function markableStudentIds(perms: TeacherPermissions, subjectId: s
     (data ?? [])
       .filter(s => {
         const stream = Array.isArray(s.grade_streams) ? s.grade_streams[0] : s.grade_streams;
+        if (exam && (exam.grade_id !== stream?.grade_id || (exam.grade_stream_id && exam.grade_stream_id !== s.current_grade_stream_id))) return false;
         return canTeacherMarkStudent(perms, subjectId, {
           current_grade_stream_id: s.current_grade_stream_id as string | null,
           grade_id: (stream?.grade_id as string | undefined) ?? null,

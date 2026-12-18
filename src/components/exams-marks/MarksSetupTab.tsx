@@ -26,11 +26,14 @@ import { TermLockCard } from './TermLockCard';
 import { SUBJECT_CATEGORY_THEME, subjectCategory, type SubjectCategory } from './examTheme';
 import {
   COLUMN_CLASS, balanceColumns, fetchTermExams, loadSubjects, readLastExam, windowMap, writeLastExam,
-  type AcademicLevel, type EntryMode, type ExamSlot, type GradeItem, type LastExam, type MySubjectItem, type SubjectChoice, type Term,
+  type AcademicLevel, type EntryMode, type ExamSlot, type GradeItem, type MySubjectItem, type SubjectChoice, type Term,
 } from './mark-setup/model';
 import { ChoiceChip, ExamTiming, LoadError, RequestExamNotice, StepCard } from './mark-setup/parts';
 import { SheetHeader } from './mark-setup/SheetHeader';
 import { OutOfTurnNotice } from './mark-setup/OutOfTurnNotice';
+import { SubjectPapers } from './SubjectPapers';
+import { SubjectReview } from './ExamResultsTab';
+import { ReadyToReleasePanel } from './ReadyToReleasePanel';
 import { MarkingNowCard } from './mark-setup/MarkingNowCard';
 
 
@@ -38,7 +41,8 @@ import { MarkingNowCard } from './mark-setup/MarkingNowCard';
 
 /* ── Tab ───────────────────────────────────────────────── */
 
-export function MarksSetupTab() {
+export function MarksSetupTab({ view }: { view?: 'setup' | 'results' | 'publish' }) {
+  const subjectMode = !!view;
   const { profile } = useAuth();
   const isAdmin = profile?.role === 'ADMIN';
 
@@ -60,7 +64,8 @@ export function MarksSetupTab() {
   // Once an exam is chosen the pickers fold into one summary line so the
   // mark sheet gets the screen; "Change" opens them again.
   const [pickerOpen, setPickerOpen] = useState(true);
-  const [lastExam, setLastExam] = useState<LastExam | null>(null);
+  const [lastId, setLastId] = useState('');
+  const [releaseVersion, setReleaseVersion] = useState(0);
   // Exams outside the open one that the teacher has confirmed they mean to mark.
   const [confirmedEarly, setConfirmedEarly] = useState<ReadonlySet<string>>(new Set());
   // The exam each class is marking now (grade id → exam type), and for those
@@ -97,11 +102,9 @@ export function MarksSetupTab() {
   const handledLinkRef = useRef('');
 
 
-  // Read after mount: localStorage is not available during server render.
   useEffect(() => {
-     
-    setLastExam(readLastExam());
-  }, []);
+    setLastId(profile?.school_id && selectedTermId ? readLastExam(profile.school_id, profile.id, selectedTermId) : '');
+  }, [profile?.school_id, profile?.id, selectedTermId]);
 
   const gradeLevelMap = new Map(allGrades.map(g => [g.id, g.academic_level_id]));
 
@@ -118,6 +121,7 @@ export function MarksSetupTab() {
 
   // ── Academic structure (levels + grades) ──
   useEffect(() => {
+    if (subjectMode) return;
     (async () => {
       try {
         // Only the curricula and grades this school has classes in.
@@ -127,21 +131,21 @@ export function MarksSetupTab() {
         setAllGrades(data.grades ?? []);
       } catch (err) { console.error('Failed to fetch academic structure:', err); }
     })();
-  }, []);
+  }, [subjectMode]);
 
   // ── Subjects to offer beyond those with exams: a teacher's assigned ones.
   // An admin's are loaded per class further down. ──
   useEffect(() => {
-    if (!profile?.role || isAdmin) return;
+    if (subjectMode || !profile?.role || isAdmin) return;
     void loadSubjects('/api/school/data?type=my_subjects').then(setMySubjects);
-  }, [profile?.role, isAdmin]);
+  }, [profile?.role, isAdmin, subjectMode]);
 
   // ── Terms: open the linked term, else the active one ──
   const loadTerms = useCallback(async () => {
       setLoadingTerms(true);
       setTermsError('');
       try {
-        const res = await fetch('/api/school/data?type=terms', { cache: 'no-store' });
+        const res = await fetch('/api/school/data?type=terms' + (subjectMode ? '&teaching=1' : ''), { cache: 'no-store' });
         const json = (await res.json().catch(() => null)) as { data?: Term[]; error?: string } | null;
         if (!res.ok) throw new Error(json?.error || 'Could not load terms.');
         const termList = json?.data ?? [];
@@ -190,7 +194,7 @@ export function MarksSetupTab() {
     (async () => {
       let list: ExamSlot[] = [];
       let failure = '';
-      try { list = await fetchTermExams(selectedTermId); } catch (err) { failure = err instanceof Error ? err.message : 'Could not load this term’s exams.'; }
+      try { list = await fetchTermExams(selectedTermId, subjectMode); } catch (err) { failure = err instanceof Error ? err.message : 'Could not load this term’s exams.'; }
       if (cancelled) return;
       setExamsError(failure);
       setExams(list);
@@ -201,7 +205,7 @@ export function MarksSetupTab() {
       setLoadingExams(false);
     })();
     return () => { cancelled = true; };
-  }, [selectedTermId, applyExam, resetSelection, examsReloadToken]);
+  }, [selectedTermId, applyExam, resetSelection, examsReloadToken, subjectMode]);
 
   // ── The open exam per class for the selected term ──
   useEffect(() => {
@@ -245,7 +249,7 @@ export function MarksSetupTab() {
 
   const reloadExams = async () => {
     if (!selectedTermId) return;
-    try { setExams(await fetchTermExams(selectedTermId)); setExamsError(''); } catch (err) { setExamsError(err instanceof Error ? err.message : 'Could not load this term’s exams.'); }
+    try { setExams(await fetchTermExams(selectedTermId, subjectMode)); setExamsError(''); } catch (err) { setExamsError(err instanceof Error ? err.message : 'Could not load this term’s exams.'); }
   };
 
   const openExam = useCallback((termId: string, examId: string) => {
@@ -390,7 +394,7 @@ export function MarksSetupTab() {
   const soleExamId = examsForSelectedSubject.length === 1 ? examsForSelectedSubject[0].id : '';
   const effectiveSelectedExamId = examsForSelectedSubject.some(e => e.id === selectedExamId) ? selectedExamId : soleExamId;
   const selectedExam = exams.find(e => e.id === effectiveSelectedExamId);
-  const showSheet = !!selectedExam && !pickerOpen;
+  const showSheet = !!selectedExam && selectedExam.term_id === selectedTermId && !pickerOpen;
 
   // ── Paper set-up for the selected exam ──
   useEffect(() => {
@@ -422,16 +426,10 @@ export function MarksSetupTab() {
 
   // Remember the open exam so the next visit can resume it in one tap.
   useEffect(() => {
-    if (!selectedExam || pickerOpen) return;
-    const value: LastExam = {
-      termId: selectedExam.term_id,
-      examId: selectedExam.id,
-      label: `${selectedExam.subject_name} · ${selectedExam.grade_stream_name || selectedExam.grade_name} · ${getExamTypeLabel(selectedExam.exam_type)}`,
-    };
-    writeLastExam(value);
-     
-    setLastExam(value);
-  }, [selectedExam, pickerOpen]);
+    if (!profile?.school_id || !selectedExam || pickerOpen || (view && view !== 'setup')) return;
+    writeLastExam(profile.school_id, profile.id, selectedExam);
+    setLastId(selectedExam.id);
+  }, [selectedExam, pickerOpen, profile, view]);
 
   const chooseSubject = (subjectId: string) => {
     setSelectedSubjectId(subjectId);
@@ -499,7 +497,12 @@ export function MarksSetupTab() {
   const unaskedClasses = myClasses.filter(c => !c.type && !myRequests.has(c.id)).map(c => c.id);
   const subjectStep = followOpen ? (openTypeFor(effectiveGradeId) ? 2 : 3) : 4;
 
-  const lastExamAvailable = !!lastExam && terms.some(t => t.id === lastExam.termId) && lastExam.examId !== selectedExam?.id;
+  const lastExam = !loadingExams && !examsError && exams.find(e => e.term_id === selectedTermId && e.id === lastId);
+  const lastExamAvailable = lastExam && lastExam.id !== selectedExam?.id;
+  if (showSheet && selectedExam && (view === 'results' || view === 'publish')) {
+    return <SubjectReview key={selectedExam.id} exam={selectedExam} termName={selectedTermName}
+      onBack={() => setPickerOpen(true)} onChanged={() => { setReleaseVersion(v => v + 1); void reloadExams(); }} />;
+  }
 
   /* ── Folded view: the chosen exam and its mark sheet ── */
   if (showSheet && selectedExam) {
@@ -536,7 +539,8 @@ export function MarksSetupTab() {
             <p>
               <strong className="font-semibold">These results are already released.</strong>{' '}
               Changes you save here show straight away on report cards and on the page parents open from the QR code.
-              To make several corrections quietly, withdraw the results on the <em>Release Results</em> tab first.
+              {selectedExam.can_release === false ? 'Ask the school to withdraw this shared paper before making private corrections.' :
+                <>To make corrections privately, withdraw the paper on the <em>{view ? 'Release' : 'Release Results'}</em> tab first.</>}
             </p>
           </div>
         )}
@@ -604,23 +608,23 @@ export function MarksSetupTab() {
   /* ── Pickers ── */
   return (
     <div className="flex w-full flex-col gap-4">
-      {lastExamAvailable && lastExam && (
+      {!subjectMode && lastExamAvailable && lastExam && (
         <button
           type="button"
-          onClick={() => openExam(lastExam.termId, lastExam.examId)}
+          onClick={() => openExam(lastExam.term_id, lastExam.id)}
           className="group flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/[0.06] p-4 text-left transition-colors hover:border-primary/50"
         >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"><History size={18} aria-hidden /></span>
           <span className="min-w-0 flex-1">
             <span className="block text-xs font-medium text-muted-foreground">Pick up where you left off</span>
-            <span className="block truncate text-sm font-semibold text-foreground">{lastExam.label}</span>
+            <span className="block truncate text-sm font-semibold text-foreground">{lastExam.subject_name} · {lastExam.grade_stream_name || lastExam.grade_name} · {getExamTypeLabel(lastExam.exam_type)}</span>
           </span>
           <ArrowRight size={16} className="shrink-0 text-primary transition-transform group-hover:translate-x-0.5" aria-hidden />
         </button>
       )}
 
       {/* Admins, the principal, deputy, DOS and exams officer (marking.open). */}
-      {canOpenExams && windowInfo && windowInfo.termId === selectedTermId && windowInfo.classes.length > 0 && (
+      {(!view || view === 'setup') && canOpenExams && windowInfo && windowInfo.termId === selectedTermId && windowInfo.classes.length > 0 && (
         <ExamWindowsPanel
           key={selectedTermId}
           termId={selectedTermId}
@@ -653,7 +657,7 @@ export function MarksSetupTab() {
       )}
 
       {/* Who is behind on the open exams, for whoever opens them. */}
-      {canOpenExams && windows.size > 0 && (
+      {(!view || view === 'setup') && canOpenExams && windows.size > 0 && (
         <MarkingProgressBoard
           termId={selectedTermId}
           termName={selectedTermName}
@@ -663,7 +667,7 @@ export function MarksSetupTab() {
       )}
 
       {/* Lock a finished term's marks; unlock it for a correction. */}
-      {canOpenExams && windowInfo?.termId === selectedTermId && (
+      {(!view || view === 'setup') && canOpenExams && windowInfo?.termId === selectedTermId && (
         <TermLockCard
           key={`lock-${selectedTermId}`}
           termId={selectedTermId}
@@ -679,6 +683,20 @@ export function MarksSetupTab() {
         </p>
       )}
 
+      {view === 'publish' && !!selectedTermId && selectedTermId === activeTermId && (
+        <ReadyToReleasePanel mine version={releaseVersion} onReleased={() => void reloadExams()} />
+      )}
+      {view ? (
+        <SubjectPapers view={view} terms={terms} term={selectedTerm} papers={exams} windows={windows}
+          busy={loadingTerms || loadingExams} error={termsError || examsError}
+          lastId={lastId} onPick={applyExam}
+          onTerm={id => { resetSelection(); setExams([]); setSelectedTermId(id); }}
+          onRefresh={() => { void loadTerms(); setExamsReloadToken(n => n + 1); setWindowsVersion(n => n + 1); }}
+          request={!canOpenExams && view === 'setup' && selectedTermId === activeTermId && myClasses.some(c => !c.type) ? (
+            <RequestExamNotice title="Ask the school to open marking for your classes" asked={!unaskedClasses.length}
+              busy={requesting} error={requestError} onRequest={() => void requestExam(unaskedClasses)} />
+          ) : null} />
+      ) : (<>
       {/* Nothing opened yet anywhere: a teacher can ask for it instead of guessing. */}
       {!isAdmin && !canOpenExams && windows.size === 0 && myClasses.length > 0 && selectedTermId === activeTermId && (
         <RequestExamNotice
@@ -1005,13 +1023,7 @@ export function MarksSetupTab() {
           preselectedSubjectId={createSubjectId}
         />
       )}
+      </>)}
     </div>
   );
 }
-
-
-
-
-
-
-

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { safeFileName } from '@/lib/filename';
 import { auth } from '@clerk/nextjs/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
-import { getTeacherPermissions, isExamVisibleToTeacher } from '@/lib/teacher-utils';
+import { getTeacherPermissions, isExamVisibleToTeacher, markableStudentIds } from '@/lib/teacher-utils';
 import { generateExamResultsPdf } from '@/lib/pdf/examResultsPdf';
 import { STAFF_TEACHING_ROLES, isRoleIn } from '@/lib/roles';
 
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
 
         const { data: exam } = await supabase
             .from('exams')
-            .select('id, name, max_score, school_id, status, subject_id, grade_id, grade_stream_id, created_by_teacher_id, subjects(name), grades(name_display), grade_streams(full_name)')
+            .select('id, name, max_score, school_id, academic_year_id, status, subject_id, grade_id, grade_stream_id, created_by_teacher_id, subjects(name), grades(name_display), grade_streams(full_name)')
             .eq('id', examId)
             .maybeSingle();
 
@@ -57,26 +57,9 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ error: 'Exam not found' }, { status: 404 });
         }
 
-        // The teacher who owns/teaches this exam can always download their own
-        // subject's entered marks — the point is to confirm the marks with
-        // students and fix corrections before finalising, so it must work in
-        // DRAFT/PENDING too. Other staff (a class teacher pulling a subject
-        // they don't teach) only get it once results are approved.
-        let isOwningTeacher = false;
-        if (role === 'CLASS_TEACHER' || role === 'SUBJECT_TEACHER') {
-            const perms = await getTeacherPermissions(userId);
-            if (!isExamVisibleToTeacher(exam, perms, userId)) {
-                return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-            }
-            isOwningTeacher = true;
-        }
-
-        if (role !== 'ADMIN' && !isOwningTeacher && exam.status !== 'APPROVED') {
-            return NextResponse.json({
-                error: exam.status === 'DRAFT'
-                    ? 'These results have not been published yet.'
-                    : 'These results are pending admin approval and cannot be exported yet.',
-            }, { status: 403 });
+        const perms = role === 'ADMIN' ? null : await getTeacherPermissions(userId, exam.academic_year_id);
+        if (perms && !isExamVisibleToTeacher(exam, perms)) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
 
         const { data: marks, error } = await supabase
@@ -95,7 +78,8 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ error: error.message }, { status: 400 });
         }
 
-        const mapped = (marks || []).map((m: any) => ({
+        const allowed = perms ? await markableStudentIds(perms, exam.subject_id, (marks ?? []).map(m => m.student_id), exam) : null;
+        const mapped = (marks || []).filter(m => !allowed || allowed.has(m.student_id)).map((m: any) => ({
             studentName: `${m.students?.users?.first_name || ''} ${m.students?.users?.last_name || ''}`.trim(),
             admissionNumber: m.students?.admission_number || '',
             rawScore: Number(m.raw_score),
