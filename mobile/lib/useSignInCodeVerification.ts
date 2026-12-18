@@ -185,6 +185,9 @@ export function useSignInCodeVerification() {
         const params = { strategy: pending.strategy, code: code.trim() };
         if (challenge.kind === 'first') {
             const result = await challenge.resource.attemptFirstFactor(params);
+            // Never send another first-factor code just because the attempt
+            // has not advanced. Only an explicit resend should do that.
+            if (result.status === 'needs_first_factor') return false;
             // A first-factor code can itself be followed by required MFA.
             return (await continueSignIn(result)) !== 'unsupported';
         }

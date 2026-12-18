@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useUser, UserButton } from '@clerk/nextjs';
+import { useUser } from '@clerk/nextjs';
+import { OwnerAccount } from '@/components/platform/OwnerAccount';
 import { BILLING_OWNER_EMAIL, PLATFORM_BILLING_PATH } from '@/lib/school-billing';
 import { usePathname, useRouter } from 'next/navigation';
 import { Sidebar } from '@/components/layout/Sidebar';
@@ -75,7 +76,7 @@ export default function DashboardContent({ children }: { children: React.ReactNo
                         <span className="text-xl font-extrabold tracking-tight text-primary">Skul<span className="text-green-600 dark:text-green-400">base</span></span>
                         <span className="border-l border-border pl-3 text-sm font-semibold text-muted-foreground">Owner</span>
                     </Link>
-                    <UserButton />
+                    <OwnerAccount />
                 </div>
             </header>
             <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
