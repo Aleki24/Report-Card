@@ -1,4 +1,4 @@
-import { ClerkProvider, useAuth, useUser } from '@clerk/clerk-expo';
+import { ClerkProvider, useAuth, useSession, useUser } from '@clerk/clerk-expo';
 import { useSignOut } from '@/lib/useSignOut';
 import { tokenCache } from '@clerk/clerk-expo/token-cache';
 import { resourceCache } from '@clerk/clerk-expo/resource-cache';
@@ -141,6 +141,7 @@ function RoleGate() {
 
 function AuthGate() {
     const { isLoaded, isSignedIn, sessionId, userId } = useAuth();
+    const { session } = useSession();
 
     useEffect(() => {
         if (isLoaded) SplashScreen.hideAsync().catch(() => {});
@@ -152,6 +153,17 @@ function AuthGate() {
     }, [isLoaded, isSignedIn]);
 
     if (!isLoaded) return null;
+
+    // Clerk treats a pending session as signed out. Never loop back to Google
+    // or grant access to school data while an account task is outstanding.
+    if (session?.status === 'pending') {
+        const task = session.currentTask?.key;
+        const action = task === 'reset-password' ? 'reset your password'
+            : task === 'setup-mfa' ? 'set up two-step verification'
+            : task === 'choose-organization' ? 'choose your organisation' : 'complete your account setup';
+        return <UnsupportedAccountScreen title="One more step"
+            reason={`Sign in at skulbase.com to ${action}, then sign out here and sign in again.`} />;
+    }
 
     if (!isSignedIn) return <RootStack signedIn={false} />;
 

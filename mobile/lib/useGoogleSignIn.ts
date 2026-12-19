@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
-import { AppState, Platform } from 'react-native';
-import { waitForGoogle } from './googleSession';
-import { isClerkAPIResponseError, useSSO } from '@clerk/clerk-expo';
+import { Platform } from 'react-native';
+import { activateGoogleSession, bounded, waitForGoogle } from './googleSession';
+import { androidGoogle } from './androidGoogle';
+import { isClerkAPIResponseError, useClerk, useSSO } from '@clerk/clerk-expo';
 import { completeGoogleProfile } from './googleRegistration';
 import * as AuthSession from 'expo-auth-session';
 import type { useSignInCodeVerification } from './useSignInCodeVerification';
@@ -36,44 +37,30 @@ export function clerkMessage(err: unknown, byCode: Readonly<Record<string, strin
     return networkMessage(err) ?? (err instanceof Error ? err.message : fallback);
 }
 
-/** Bound network calls after the browser has returned. */
-async function bounded<T>(promise: Promise<T>, ms: number): Promise<T> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-        return await Promise.race([promise, new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error('Google sign-in timed out. Check your connection and try again.')), ms);
-        })]);
-    } finally {
-        clearTimeout(timer);
-    }
-}
-
 // Expo shares one browser redirect listener across login, signup and activation.
 let googleInProgress = false;
 
 /** Keep the screen that started Google visible so it can handle verification and errors. */
 export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVerification>) {
     const { startSSOFlow } = useSSO();
+    const clerk = useClerk();
     const { continueSignIn, verifySignUpEmail } = verification;
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     /** True for an activated session or an outstanding verification challenge. */
-    const start = useCallback(async (inviteUsername?: string): Promise<boolean> => {
+    const run = useCallback(async (resume: boolean, inviteUsername?: string): Promise<boolean> => {
         if (googleInProgress) return false;
         googleInProgress = true;
         setError(null);
         setLoading(true);
         try {
-            const result = await waitForGoogle(startSSOFlow({
-                strategy: 'oauth_google',
-                redirectUrl: SSO_REDIRECT_URL,
-                // Keep the tab accessible when switching to a Google prompt or SMS.
-                authSessionOptions: { showInRecents: true },
-            }), Platform.OS === 'android' ? AppState : undefined);
+            const result = Platform.OS === 'android'
+                ? await androidGoogle(clerk, SSO_REDIRECT_URL, resume, inviteUsername !== undefined)
+                : await waitForGoogle(startSSOFlow({ strategy: 'oauth_google', redirectUrl: SSO_REDIRECT_URL }));
             const { authSessionResult, createdSessionId, setActive, signIn } = result;
             if (createdSessionId && setActive) {
-                await bounded(setActive({ session: createdSessionId }), 30_000);
+                await activateGoogleSession(clerk, createdSessionId, setActive);
                 return true;
             }
             // useSSO transfers a verified Google identity to signUp for new
@@ -84,7 +71,7 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
                 registration = await bounded(completeGoogleProfile(registration, inviteUsername,
                     err => isClerkAPIResponseError(err) && err.errors[0]?.code === 'form_identifier_exists'), 30_000);
                 if (registration.status === 'complete' && registration.createdSessionId) {
-                    await bounded(setActive({ session: registration.createdSessionId }), 30_000);
+                    await activateGoogleSession(clerk, registration.createdSessionId, setActive);
                     return true;
                 }
                 if (!registration.missingFields.length && registration.unverifiedFields.includes('email_address')) {
@@ -113,7 +100,10 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
             googleInProgress = false;
             setLoading(false);
         }
-    }, [startSSOFlow, continueSignIn, verifySignUpEmail]);
+    }, [clerk, startSSOFlow, continueSignIn, verifySignUpEmail]);
 
-    return { start, loading, error, clearError: () => setError(null) };
+    const start = useCallback((username?: string) => run(false, username), [run]);
+    const resume = useCallback(() => run(true), [run]);
+
+    return { start, resume, loading, error, clearError: () => setError(null) };
 }
