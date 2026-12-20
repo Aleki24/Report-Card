@@ -1,15 +1,10 @@
 name: Mobile update
 
-# Publishes the phone app over the air (EAS Update) to the preview and
-# production apps, so installed apps get changes without a new APK. Run it
-# by hand for now: Actions → Mobile update → Run workflow. To publish on
-# every merge instead, add back a `push` trigger on main for 'mobile/**',
-# 'src/lib/**' and 'src/types/**' (the app imports the last two as
-# `@shared/*`). Native changes still need a new build: the fingerprint
-# runtime policy (app.json) keeps an update off any build it would not run on.
-
+# Single Android preview release for reviewed PR 308. The source checkout is pinned.
 on:
-  workflow_dispatch:
+  push:
+    branches: ['release/android-preview-ota-308']
+    paths: ['.github/workflows/mobile-update.yml']
 
 # One publish at a time, in order; a second run waits rather than racing.
 concurrency:
@@ -21,6 +16,7 @@ permissions:
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/release/android-preview-ota-308' && github.event.before == '48222b6eb2db228c433022ec16406c387cb07266'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -38,6 +34,9 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
+        with:
+          ref: 48222b6eb2db228c433022ec16406c387cb07266
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -57,9 +56,15 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
-      - name: Publish to the preview and production apps
+      - name: Check source, destination and Android runtime
         run: |
-          message="$(git log -1 --pretty=%s)"
-          for channel in preview production; do
-            eas update --channel "$channel" --environment "$channel" --message "$message" --non-interactive
-          done
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "48222b6eb2db228c433022ec16406c387cb07266"
+          node -e "const app=require('./app.json').expo; const assert=require('node:assert/strict'); assert.equal(app.extra.eas.projectId,'2de9e93f-553d-4b0a-9988-100e744aad0a'); assert.equal(app.updates.url,'https://u.expo.dev/2de9e93f-553d-4b0a-9988-100e744aad0a'); assert.equal(app.owner,'alexotis-team'); assert.equal(app.slug,'report-card-mobile')"
+          runtime="$(node node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform android | jq -er '.runtimeVersion')"
+          echo "Android $runtime"
+          test "$runtime" = "9896c6867f5099c299ab12da5a4066eb680afefe"
+
+      - name: Publish only to Android preview
+        run: |
+          eas update --channel preview --environment preview --platform android --message "Add Android Google sign-in recovery and verify Clerk session activation (#308)" --non-interactive
