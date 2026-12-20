@@ -107,7 +107,7 @@ export async function bounded<T>(promise: Promise<T>, ms: number): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
         return await Promise.race([promise, new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error('Google sign-in timed out. Check your connection and try again.')), ms);
+            timer = setTimeout(() => reject(new Error('Sign-in timed out. Check your connection and try again.')), ms);
         })]);
     } finally {
         clearTimeout(timer);
@@ -116,7 +116,7 @@ export async function bounded<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 /** Clerk resolves an unknown session ID to null. Refresh once if the client
  * snapshot lags behind the sign-in response, and never select another ID. */
-export async function activateGoogleSession(
+export async function activateClerkSession(
     clerk: {
         readonly session: { id: string; status: string } | null | undefined;
         readonly client: { sessions: { id: string; status: string }[]; reload(): Promise<unknown> } | undefined;
@@ -124,7 +124,7 @@ export async function activateGoogleSession(
     session: string,
     setActive: (params: { session: string }) => Promise<unknown>,
 ) {
-    const failure = 'Google returned, but your session did not open. Please sign in again. (G-ACTIVE)';
+    const failure = 'Your session did not open. Please sign in again. (G-ACTIVE)';
     const matches = (candidate: { id: string; status: string } | null | undefined) =>
         candidate?.id === session && (candidate.status === 'active' || candidate.status === 'pending');
     if (matches(clerk.session)) return;

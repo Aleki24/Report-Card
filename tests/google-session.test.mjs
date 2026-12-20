@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activateGoogleSession, waitForGoogle, openGoogleTab, callbackNonce, isGoogleReturn, matchesGoogleAttempt } from '../mobile/lib/googleSession.ts';
+import { activateClerkSession, waitForGoogle, openGoogleTab, callbackNonce, isGoogleReturn, matchesGoogleAttempt } from '../mobile/lib/googleSession.ts';
 
 function appState() {
   let listener;
@@ -153,11 +153,11 @@ test('refresh a lagging Clerk client once, then activate only the returned sessi
     selected.push(session);
     clerk.session = clerk.client.sessions.find(s => s.id === session);
   };
-  await activateGoogleSession(clerk, 'current', activate);
-  await activateGoogleSession(clerk, 'current', activate);
+  await activateClerkSession(clerk, 'current', activate);
+  await activateClerkSession(clerk, 'current', activate);
   assert.equal(refreshes, 1);
   assert.deepEqual(selected, ['current']);
-  await assert.rejects(activateGoogleSession(clerk, 'unrelated', activate), /G-ACTIVE/);
+  await assert.rejects(activateClerkSession(clerk, 'unrelated', activate), /G-ACTIVE/);
   assert.equal(clerk.session.id, 'current');
 });
 
@@ -166,10 +166,10 @@ test('a missing or revoked session never calls setActive, and a no-op activation
   let calls = 0;
   const noop = async () => { calls++; };
   for (const id of ['missing', 'revoked']) {
-    await assert.rejects(activateGoogleSession(clerk, id, noop), /G-ACTIVE/);
+    await assert.rejects(activateClerkSession(clerk, id, noop), /G-ACTIVE/);
   }
   assert.equal(calls, 0);
   clerk.client.sessions.push({ id: 'ready', status: 'active' });
-  await assert.rejects(activateGoogleSession(clerk, 'ready', noop), /G-ACTIVE/);
+  await assert.rejects(activateClerkSession(clerk, 'ready', noop), /G-ACTIVE/);
   assert.equal(calls, 1);
 });

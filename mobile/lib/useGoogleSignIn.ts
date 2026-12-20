@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
-import { activateGoogleSession, bounded, waitForGoogle } from './googleSession';
+import { activateClerkSession, bounded, waitForGoogle } from './googleSession';
 import { androidGoogle } from './androidGoogle';
 import { isClerkAPIResponseError, useClerk, useSSO } from '@clerk/clerk-expo';
 import { completeGoogleProfile } from './googleRegistration';
@@ -49,18 +49,18 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
     const [error, setError] = useState<string | null>(null);
 
     /** True for an activated session or an outstanding verification challenge. */
-    const run = useCallback(async (resume: boolean, inviteUsername?: string): Promise<boolean> => {
+    const run = useCallback(async (resume: boolean, inviteUsername?: string, email?: string): Promise<boolean> => {
         if (googleInProgress) return false;
         googleInProgress = true;
         setError(null);
         setLoading(true);
         try {
             const result = Platform.OS === 'android'
-                ? await androidGoogle(clerk, SSO_REDIRECT_URL, resume, inviteUsername !== undefined)
+                ? await androidGoogle(clerk, SSO_REDIRECT_URL, resume, inviteUsername !== undefined, email)
                 : await waitForGoogle(startSSOFlow({ strategy: 'oauth_google', redirectUrl: SSO_REDIRECT_URL }));
             const { authSessionResult, createdSessionId, setActive, signIn } = result;
             if (createdSessionId && setActive) {
-                await activateGoogleSession(clerk, createdSessionId, setActive);
+                await activateClerkSession(clerk, createdSessionId, setActive);
                 return true;
             }
             // useSSO transfers a verified Google identity to signUp for new
@@ -71,7 +71,7 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
                 registration = await bounded(completeGoogleProfile(registration, inviteUsername,
                     err => isClerkAPIResponseError(err) && err.errors[0]?.code === 'form_identifier_exists'), 30_000);
                 if (registration.status === 'complete' && registration.createdSessionId) {
-                    await activateGoogleSession(clerk, registration.createdSessionId, setActive);
+                    await activateClerkSession(clerk, registration.createdSessionId, setActive);
                     return true;
                 }
                 if (!registration.missingFields.length && registration.unverifiedFields.includes('email_address')) {
@@ -103,7 +103,8 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
     }, [clerk, startSSOFlow, continueSignIn, verifySignUpEmail]);
 
     const start = useCallback((username?: string) => run(false, username), [run]);
+    const startForEmail = useCallback((email: string) => run(false, undefined, email), [run]);
     const resume = useCallback(() => run(true), [run]);
 
-    return { start, resume, loading, error, clearError: () => setError(null) };
+    return { start, startForEmail, resume, loading, error, clearError: () => setError(null) };
 }

@@ -2,6 +2,7 @@ import type { useSSO, useClerk } from '@clerk/clerk-expo';
 import { AppState, Linking } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as SecureStore from 'expo-secure-store';
+import { googleRequest } from './signInRecovery';
 import { bounded, callbackNonce, matchesGoogleAttempt, openGoogleTab } from './googleSession';
 
 type Clerk = ReturnType<typeof useClerk>;
@@ -13,7 +14,7 @@ const interrupted = 'This sign-in has expired or belongs to a different attempt.
 // Match the installed Clerk useSSO protocol. Only Android needs different
 // browser lifecycle handling. Clerk owns the exchange, client and token cache.
 export async function androidGoogle(
-    clerk: Clerk, redirectUrl: string, resume: boolean, invite: boolean,
+    clerk: Clerk, redirectUrl: string, resume: boolean, invite: boolean, email?: string,
 ): Promise<GoogleResult> {
     const client = clerk.client;
     if (!client || clerk.session) throw new Error('Sign-in isn’t ready. (G-READY)');
@@ -25,7 +26,7 @@ export async function androidGoogle(
         url = initial;
         await SecureStore.deleteItemAsync(PENDING);
     } else {
-        attempt = await bounded(attempt.create({ strategy: 'oauth_google', redirectUrl }), 30_000);
+        attempt = await bounded(attempt.create(googleRequest(redirectUrl, email)), 30_000);
         const external = attempt.firstFactorVerification.externalVerificationRedirectURL;
         if (!external || !attempt.id) throw new Error('Could not start Google sign-in. (G-OPEN)');
         // Save only a short-lived attempt ID, never tokens, callback URLs or invite codes.

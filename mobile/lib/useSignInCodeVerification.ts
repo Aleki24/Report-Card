@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { isClerkAPIResponseError, useSignIn, type useSSO } from '@clerk/clerk-expo';
+import { isClerkAPIResponseError, useClerk, useSignIn, type useSSO } from '@clerk/clerk-expo';
+import { activateClerkSession } from './googleSession';
+import { requestSignInEmail } from './signInRecovery';
 import { publicPost } from '@/lib/api';
 
 type SignInResource = NonNullable<ReturnType<typeof useSignIn>['signIn']>;
@@ -86,6 +88,7 @@ function prepareCode(signIn: SignInResource, factor: CodeFactor, first: boolean)
 
 /** Friendly copy for the Clerk errors a code attempt realistically hits. */
 export function describeCodeError(err: unknown): string {
+    if (err instanceof Error && err.message.endsWith('(G-ACTIVE)')) return err.message;
     const apiError = isClerkAPIResponseError(err) ? err.errors[0] : undefined;
     switch (apiError?.code) {
         case 'form_code_incorrect':
@@ -108,7 +111,8 @@ export function describeCodeError(err: unknown): string {
  * Mirrors src/hooks/useSignInCodeVerification.ts on the web.
  */
 export function useSignInCodeVerification() {
-    const { setActive } = useSignIn();
+    const clerk = useClerk();
+    const { signIn, setActive } = useSignIn();
     const [pending, setPending] = useState<PendingCodeVerification | null>(null);
     const [challenge, setChallenge] = useState<
         { kind: 'first' | 'second'; factor: CodeFactor; resource: SignInResource }
@@ -129,6 +133,11 @@ export function useSignInCodeVerification() {
         setCooldown(RESEND_COOLDOWN_SECONDS);
     }, []);
 
+    const signInByEmail = useCallback(async (email: string) => {
+        if (!signIn || pending || cooldown > 0) return false;
+        return requestSignInEmail(signIn, email, (attempt, factor) => sendCode(attempt, factor, true));
+    }, [signIn, pending, cooldown, sendCode]);
+
     const verifySignUpEmail = useCallback(async (resource: SignUpResource) => {
         await resource.prepareEmailAddressVerification({ strategy: 'email_code' });
         setChallenge({ kind: 'signup', resource });
@@ -139,9 +148,9 @@ export function useSignInCodeVerification() {
     /** Activates the session once Clerk reports the sign-in finished. */
     const activateIfComplete = useCallback(async (result: SignInResource): Promise<boolean> => {
         if (result.status !== 'complete' || !result.createdSessionId || !setActive) return false;
-        await setActive({ session: result.createdSessionId });
+        await activateClerkSession(clerk, result.createdSessionId, setActive);
         return true;
-    }, [setActive]);
+    }, [clerk, setActive]);
 
     const continueSignIn = useCallback(async (
         result: SignInResource,
@@ -179,7 +188,7 @@ export function useSignInCodeVerification() {
         if (challenge.kind === 'signup') {
             const result = await challenge.resource.attemptEmailAddressVerification({ code: code.trim() });
             if (result.status !== 'complete' || !result.createdSessionId || !setActive) return false;
-            await setActive({ session: result.createdSessionId });
+            await activateClerkSession(clerk, result.createdSessionId, setActive);
             return true;
         }
         const params = { strategy: pending.strategy, code: code.trim() };
@@ -192,7 +201,7 @@ export function useSignInCodeVerification() {
             return (await continueSignIn(result)) !== 'unsupported';
         }
         return activateIfComplete(await challenge.resource.attemptSecondFactor(params));
-    }, [pending, challenge, setActive, continueSignIn, activateIfComplete]);
+    }, [pending, challenge, clerk, setActive, continueSignIn, activateIfComplete]);
 
     const resendCode = useCallback(async () => {
         if (!challenge || cooldown > 0) return;
@@ -206,5 +215,5 @@ export function useSignInCodeVerification() {
         setCooldown(0);
     }, []);
 
-    return { pending, cooldown, verifySignUpEmail, continueSignIn, verifyCode, resendCode, reset };
+    return { pending, cooldown, signInByEmail, verifySignUpEmail, continueSignIn, verifyCode, resendCode, reset };
 }
