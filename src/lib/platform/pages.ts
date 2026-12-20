@@ -58,6 +58,8 @@ export const PAGE_ACCESS = {
     inventory: { roles: [], permissions: ['inventory.request', 'inventory.manage'], module: 'inventory' },
     leave: { roles: [], permissions: ['hr.request', 'hr.manage'], module: 'staff_hr' },
     announcements: { roles: [...STAFF, 'STAFF'] },
+    resources: { roles: STAFF },
+    myResources: { roles: ['STUDENT'] },
     assignments: { roles: STAFF, module: 'assignments' },
     users: { roles: ADMIN },
     settings: { roles: ADMIN },

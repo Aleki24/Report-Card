@@ -9,7 +9,8 @@ import { pageTitle, fonts, makeStyles, spacing, useTheme } from '@/lib/theme';
 import { BackLink, Badge, Button, ButtonRow, Card, EmptyState, ErrorBanner, LoadingView, Notice, Screen, SectionLabel, ScrollTabs, TextField } from '@/components/ui';
 import { VERIFY_OWNER } from '@shared/owner-directory';
 import { DirectoryPanel, OwnerVerification } from './OwnerDirectory';
-import { Building2, CircleDollarSign, ClipboardCheck, Clock3, ReceiptText, Users, WalletCards } from 'lucide-react-native';
+import { ResourceLibrary } from '@/components/resources/ResourceLibrary';
+import { BookOpen, Building2, CircleDollarSign, ClipboardCheck, Clock3, ReceiptText, Users, WalletCards } from 'lucide-react-native';
 import { OwnerApprovals } from './OwnerApprovals';
 import { formatKes, PRICE_PER_TERM } from '@shared/pricing';
 import {
@@ -115,6 +116,7 @@ function SchoolRow({ school, onDone, onMessage }: { school: PlatformSchoolBillin
 const sections = [
     { value: 'billing', label: 'Subscriptions', icon: ReceiptText },
     { value: 'users', label: 'Users', icon: Users },
+    { value: 'resources', label: 'Resources', icon: BookOpen },
     { value: 'approvals', label: 'Approvals', icon: ClipboardCheck },
     { value: 'details', label: 'Payment details', icon: WalletCards },
 ] as const;
@@ -148,7 +150,7 @@ export function OwnerDashboard({ controls, initialTab = 'billing' }: { controls?
     };
 
     return (
-        <Screen key={tab + schoolId} onRefresh={tab === 'approvals' ? undefined : query.refresh} refreshing={query.refreshing}>
+        <Screen key={tab + schoolId} onRefresh={tab === 'approvals' || tab === 'resources' ? undefined : query.refresh} refreshing={query.refreshing}>
             <View style={styles.bar}>
                 <Text style={styles.brand}>Skul<Text style={{color:colors.success}}>base</Text>  <Text style={styles.owner}>Owner</Text></Text>
                 {controls ?? <BackLink />}
@@ -189,7 +191,7 @@ export function OwnerDashboard({ controls, initialTab = 'billing' }: { controls?
                         </View>
                         <Text style={styles.caption}>{formatKes(PRICE_PER_TERM)} per school at the start of each term. Unpaid schools switch to read-only after {GRACE_DAYS} days.</Text>
                     </>}
-                    {tab==='users' && selected ? <DirectoryPanel key={selected.schoolId} school={selected} close={()=>setSchoolId('')} /> : tab === 'details' ? <>
+                    {tab === 'resources' ? <ResourceLibrary owner /> : tab==='users' && selected ? <DirectoryPanel key={selected.schoolId} school={selected} close={()=>setSchoolId('')} /> : tab === 'details' ? <>
                         <SectionLabel>Where schools pay</SectionLabel>
                         <PaymentDetails initial={data.instructions} onSaved={query.refresh} onMessage={setMessage} />
                     </> : <>

@@ -61,6 +61,8 @@ const assignments: NavItem = { label: 'Assignments', shortLabel: 'Tasks', href: 
 const users: NavItem = { label: 'Users', href: '/dashboard/users', ...PAGE_ACCESS.users, icon: icon(I.users) };
 const settings: NavItem = { label: 'Settings', href: '/dashboard/settings', ...PAGE_ACCESS.settings, icon: icon(I.settings) };
 const myResults: NavItem = { label: 'My Results', href: '/student/results', ...PAGE_ACCESS.myResults, icon: icon(I.results) };
+const resources: NavItem = { label: 'Resources', href: '/dashboard/resources', ...PAGE_ACCESS.resources, icon: icon(I.subjects) };
+const myResources: NavItem = { label: 'Resources', href: '/student/resources', ...PAGE_ACCESS.myResources, icon: icon(I.subjects) };
 const mySubjects: NavItem = { label: 'My Subjects', href: '/student/subjects', ...PAGE_ACCESS.mySubjects, icon: icon(I.subjects) };
 const myAttendance: NavItem = { label: 'Attendance', href: '/student/attendance', ...PAGE_ACCESS.myAttendance, icon: icon(I.attendance) };
 const myTimetable: NavItem = { label: 'Timetable', href: '/student/timetable', ...PAGE_ACCESS.myTimetable, icon: icon(I.timetable) };
@@ -73,8 +75,8 @@ const parentHelp: NavItem = { label: 'Help & guide', shortLabel: 'Help', href: '
 
 /** Flat list (legacy consumers + search). */
 const groups: NavGroup[] = [
-    { title: null, items: [dashboard, studentDashboard, parentHome, myResults, mySubjects, myTimetable, myAttendance, myFees] },
-    { title: 'Academics', items: [examsMarks, reports, attendance, analytics, calendar, timetable, examPapers, lessonRecords, cbc] },
+    { title: null, items: [dashboard, studentDashboard, parentHome, myResults, mySubjects, myResources, myTimetable, myAttendance, myFees] },
+    { title: 'Academics', items: [examsMarks, resources, reports, attendance, analytics, calendar, timetable, examPapers, lessonRecords, cbc] },
     { title: 'School', items: [people, myStudents, parentAccounts, classes, subjects] },
     { title: 'Finance', items: [fees, billing, expenses] },
     { title: 'Welfare', items: [boarding, health, discipline] },

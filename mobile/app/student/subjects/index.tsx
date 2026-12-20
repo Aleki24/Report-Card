@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApiQuery } from '@/lib/useApiQuery';
-import { Badge, ChipSelect, EmptyState, ErrorBanner, ListCard, ListRow, LoadingView, Screen, ScreenHeader } from '@/components/ui';
+import { Badge, Button, ChipSelect, EmptyState, ErrorBanner, ListCard, ListRow, LoadingView, Screen, ScreenHeader } from '@/components/ui';
 import { SubjectTypeBadge } from '@/components/student/SubjectTypeBadge';
 import { spacing, fonts, makeStyles } from '@/lib/theme';
 import type { Subject } from '@/lib/types';
@@ -18,7 +18,8 @@ export default function SubjectsScreen() {
 
     return (
         <Screen onRefresh={refresh} refreshing={refreshing}>
-            <ScreenHeader title="My Subjects" description="Tap a subject to see your performance, assignments and materials." />
+            <ScreenHeader title="My Subjects" description="Tap a subject to see your performance, assignments and materials."
+                action={<Button size="sm" label="Resources" onPress={() => router.push('/student/resources')} />} />
             {error ? <ErrorBanner message={error} onRetry={refresh} /> : null}
             {(data ?? []).some((s) => s.enrollment_role === 'ELECTIVE') ? (
                 <ChipSelect

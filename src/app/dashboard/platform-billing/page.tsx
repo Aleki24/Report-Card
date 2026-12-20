@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { Building2, Users, CircleDollarSign, Clock3, RefreshCw, Search, Download, Smartphone } from 'lucide-react';
+import ResourceLibrary from '@/components/resources/ResourceLibrary';
 import { OwnerNav } from '@/components/platform/OwnerNav';
 import { Button } from '@/components/ui/Button';
 import { FormField, InputField, TextareaField } from '@/components/ui/FormField';
@@ -138,7 +139,7 @@ function Billing() {
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState('all');
     const section = useSearchParams().get('tab');
-    const tab = section === 'users' ? 'Users' : section === 'payments' ? 'Payment details' : 'Subscriptions';
+    const tab = section === 'resources' ? 'Resources' : section === 'users' ? 'Users' : section === 'payments' ? 'Payment details' : 'Subscriptions';
     const schools = load.state === 'ready' ? load.data.schools : [];
     const results = filterSchools(schools, search, filter);
     const summary = ownerTotals(schools);
@@ -177,7 +178,7 @@ function Billing() {
                         </dl>
                         <p className="text-sm text-muted-foreground">{formatKes(PRICE_PER_TERM)} per school at the start of each term. Unpaid schools switch to read-only after {GRACE_DAYS} days.</p>
                     </>}
-                    {tab === 'Payment details' ? <PaymentDetails initial={load.data.instructions} onSaved={() => void reload()} /> : <>
+                    {tab === 'Resources' ? <ResourceLibrary owner /> : tab === 'Payment details' ? <PaymentDetails initial={load.data.instructions} onSaved={() => void reload()} /> : <>
                         {tab === 'Users' && selected ? <DirectoryPanel key={selected.schoolId} school={selected} close={() => setSchoolId('')} /> : <>
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                             <h2 className="text-lg font-bold">{tab === 'Users' ? 'School directory' : 'School invoices'}</h2>
