@@ -28,14 +28,27 @@ export function extractInviteCode(raw: string): string {
  */
 const PENDING_CODE_KEY = 'activate_invite_code';
 const PENDING_USERNAME_KEY = 'activate_username';
+const STARTED_KEY = 'activate_started';
+// This only limits the local handoff across the Google redirect. The school's
+// actual invite is still valid until the server says otherwise.
+const HANDOFF_MS = 15 * 60_000;
 
 function storages(): Storage[] {
-  try { return [window.sessionStorage, window.localStorage]; } catch { return []; }
+  const available: Storage[] = [];
+  for (const key of ['sessionStorage', 'localStorage'] as const) {
+    try { available.push(window[key]); } catch { /* One storage area may be blocked. */ }
+  }
+  return available;
 }
 
 export function savePendingActivation(code: string, username: string): void {
   for (const s of storages()) {
-    try { s.setItem(PENDING_CODE_KEY, code); s.setItem(PENDING_USERNAME_KEY, username); } catch { /* storage blocked */ }
+    try {
+      s.removeItem(STARTED_KEY);
+      s.setItem(PENDING_CODE_KEY, code);
+      s.setItem(PENDING_USERNAME_KEY, username);
+      s.setItem(STARTED_KEY, String(Date.now()));
+    } catch { /* storage blocked */ }
   }
 }
 
@@ -43,14 +56,24 @@ export function readPendingActivation(): { code: string | null; username: string
   for (const s of storages()) {
     try {
       const code = s.getItem(PENDING_CODE_KEY);
-      if (code) return { code, username: s.getItem(PENDING_USERNAME_KEY) };
+      if (!code) continue;
+      const started = Number(s.getItem(STARTED_KEY));
+      const age = Date.now() - started;
+      if (started > 0 && age >= 0 && age < HANDOFF_MS) return { code, username: s.getItem(PENDING_USERNAME_KEY) };
+      removeActivation(s);
     } catch { /* storage blocked */ }
   }
   return { code: null, username: null };
 }
 
+function removeActivation(storage: Storage) {
+  storage.removeItem(STARTED_KEY);
+  storage.removeItem(PENDING_CODE_KEY);
+  storage.removeItem(PENDING_USERNAME_KEY);
+}
+
 export function clearPendingActivation(): void {
   for (const s of storages()) {
-    try { s.removeItem(PENDING_CODE_KEY); s.removeItem(PENDING_USERNAME_KEY); } catch { /* storage blocked */ }
+    try { removeActivation(s); } catch { /* storage blocked */ }
   }
 }

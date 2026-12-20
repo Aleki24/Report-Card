@@ -46,8 +46,13 @@ async function startAndroid(clerk: ReturnType<typeof useClerk>, resume: boolean,
         return androidGoogle(clerk, SSO_REDIRECT_URL, resume, invite, email);
     }
     if (!clerk.loaded || !clerk.client || clerk.session) throw new Error('Sign-in isn’t ready. (G-READY)');
+    const clientId = clerk.client.id;
+    const attemptId = clerk.client.signIn.id;
     const token = await bounded(pickGoogleAccount(googlePicker), 120_000);
     if (!token) return null;
+    if (!clerk.client || clerk.client.id !== clientId || clerk.client.signIn.id !== attemptId) {
+        throw new Error('This sign-in is no longer current. (G-EXPIRED)');
+    }
     return exchangeGoogleToken(clerk, token, err => isClerkAPIResponseError(err)
         && err.errors.some(e => e.code === 'external_account_not_found'), bounded);
 }
@@ -87,6 +92,9 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
             if ((native || authSessionResult?.type === 'success') && transferred && registration && setActive) {
                 registration = await bounded(completeGoogleProfile(registration, inviteUsername,
                     err => isClerkAPIResponseError(err) && err.errors[0]?.code === 'form_identifier_exists'), 30_000);
+                if (Platform.OS === 'android' && registration.id && clerk.client?.signUp.id !== registration.id) {
+                    throw new Error('This sign-in is no longer current. (G-EXPIRED)');
+                }
                 if (registration.status === 'complete' && registration.createdSessionId) {
                     await activateClerkSession(clerk, registration.createdSessionId, setActive);
                     return true;
@@ -111,7 +119,11 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
             }
             return false;
         } catch (err) {
-            setError(describeAuthError(err, 'Google sign-in failed.'));
+            if (Platform.OS === 'android' && isClerkAPIResponseError(err) && err.errors[0]?.code === 'too_many_requests') {
+                setError('Too many requests. Please wait before trying again.');
+            } else {
+                setError(describeAuthError(err, 'Google sign-in failed.'));
+            }
             return false;
         } finally {
             googleInProgress = false;

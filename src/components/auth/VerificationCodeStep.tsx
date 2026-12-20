@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowLeft, Loader2, MailCheck, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { describeCodeError, type PendingCodeVerification } from '@/hooks/useSignInCodeVerification';
@@ -12,7 +12,7 @@ interface VerificationCodeStepProps {
   /** Seconds left before another code may be requested. */
   cooldown: number;
   /** Resolves true once the session is active. Throws Clerk errors on a bad code. */
-  onVerify: (code: string) => Promise<boolean>;
+  onVerify: (code: string) => Promise<boolean | 'next'>;
   onResend: () => Promise<void>;
   /** Called after a successful verification, with the session already active. */
   onVerified: () => void;
@@ -33,6 +33,7 @@ export function VerificationCodeStep({
   onVerified,
   onBack,
 }: VerificationCodeStepProps) {
+  const inFlight = useRef(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
@@ -42,10 +43,15 @@ export function VerificationCodeStep({
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (inFlight.current || code.length !== CODE_LENGTH) return;
+    inFlight.current = true;
     setVerifying(true);
     setError(null);
     try {
-      if (await onVerify(code)) {
+      const result = await onVerify(code);
+      if (result === 'next') {
+        setCode('');
+      } else if (result) {
         onVerified();
       } else {
         setError('Verification could not be completed. Request a new code and try again.');
@@ -53,11 +59,14 @@ export function VerificationCodeStep({
     } catch (err) {
       setError(describeCodeError(err));
     } finally {
+      inFlight.current = false;
       setVerifying(false);
     }
   }
 
   async function handleResend() {
+    if (inFlight.current || cooldown > 0) return;
+    inFlight.current = true;
     setResending(true);
     setError(null);
     try {
@@ -67,6 +76,7 @@ export function VerificationCodeStep({
     } catch (err) {
       setError(describeCodeError(err));
     } finally {
+      inFlight.current = false;
       setResending(false);
     }
   }
@@ -118,7 +128,7 @@ export function VerificationCodeStep({
 
       <button
         type="submit"
-        disabled={verifying || code.length !== CODE_LENGTH}
+        disabled={verifying || resending || code.length !== CODE_LENGTH}
         className={AUTH_PRIMARY_BUTTON}
       >
         {verifying ? <Loader2 className="size-5 animate-spin" aria-label="Verifying" /> : 'Verify and continue'}
@@ -127,6 +137,7 @@ export function VerificationCodeStep({
       <div className="flex flex-col-reverse items-center justify-between gap-3 text-sm sm:flex-row">
         <button
           type="button"
+          disabled={verifying || resending}
           onClick={onBack}
           className="inline-flex items-center gap-1.5 font-medium text-slate-500 transition-colors hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
         >
@@ -136,7 +147,7 @@ export function VerificationCodeStep({
         <button
           type="button"
           onClick={handleResend}
-          disabled={resending || cooldown > 0}
+          disabled={verifying || resending || cooldown > 0}
           className="inline-flex items-center gap-1.5 font-semibold text-indigo-500 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:opacity-100 dark:text-indigo-400 dark:disabled:text-slate-500"
         >
           {resending && <Loader2 className="size-4 animate-spin" aria-hidden />}

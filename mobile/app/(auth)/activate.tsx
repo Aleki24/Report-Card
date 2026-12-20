@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { useSignIn } from '@clerk/clerk-expo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowRight, CircleCheck, KeyRound } from 'lucide-react-native';
@@ -114,15 +114,19 @@ export default function ActivateScreen() {
         setError(null);
     };
 
+    const googleStarting = useRef(false);
     const handleGoogle = () => {
         // Onboarding joins the school with this code once Google has signed the
         // person in, and takes it then; it is dropped here only when no one was
         // signed in. Clearing it on success too threw it away before Onboarding,
         // which waits on /api/auth/me, could read it.
-        if (google.loading) return;
+        if (google.loading || submitting || googleStarting.current) return;
+        googleStarting.current = true;
         setError(null);
         setPendingInviteCode(code);
-        void google.start(username).then(signedIn => { if (!signedIn) setPendingInviteCode(null); });
+        void google.start(username).then(signedIn => {
+            if (!signedIn) setPendingInviteCode(null);
+        }).finally(() => { googleStarting.current = false; });
     };
 
     /** Signs in with the username and password just chosen; false if that fails. */
@@ -130,6 +134,7 @@ export default function ActivateScreen() {
         if (!isLoaded || !signIn) return false;
         try {
             const result = await signIn.create({ identifier: username, password });
+            if (Platform.OS === 'android') return (await verification.continueSignIn(result, { identifier: username, password })) !== 'unsupported';
             if (result.status !== 'complete') return false;
             await setActive?.({ session: result.createdSessionId });
             return true;
@@ -139,6 +144,7 @@ export default function ActivateScreen() {
     };
 
     const submit = async () => {
+        if (submitting || googleStarting.current || google.loading) return;
         const problem = usernameProblem(username)
             ?? (password.length < MIN_PASSWORD_LENGTH ? `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` : null);
         if (problem) { setError(problem); return; }
@@ -169,7 +175,8 @@ export default function ActivateScreen() {
         if (!data.ticket || !isLoaded || !signIn) return;
         try {
             const result = await signIn.create({ strategy: 'ticket', ticket: data.ticket });
-            if (result.status === 'complete') await setActive?.({ session: result.createdSessionId });
+            if (Platform.OS === 'android') await verification.continueSignIn(result);
+            else if (result.status === 'complete') await setActive?.({ session: result.createdSessionId });
         } catch {
             // Fall back to signing in by hand.
         }

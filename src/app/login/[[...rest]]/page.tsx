@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { safeInternalPath } from '@/lib/safe-redirect';
 import { useSignIn } from '@clerk/nextjs/legacy';
 import { isClerkAPIResponseError } from '@clerk/nextjs/errors';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Wordmark } from '@/components/Wordmark';
 import { Loader2, LogIn, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { useSignInCodeVerification } from '@/hooks/useSignInCodeVerification';
+import { useGoogleRedirect } from '@/hooks/useGoogleRedirect';
+import { describeCodeError, useSignInCodeVerification } from '@/hooks/useSignInCodeVerification';
 import { VerificationCodeStep } from '@/components/auth/VerificationCodeStep';
 import { PasswordInput } from '@/components/auth/PasswordInput';
 import { resolveLoginIdentifier } from '@/lib/login-identifier';
@@ -53,6 +54,7 @@ function postLoginDestination(): string {
 
 export default function LoginPage() {
   const router = useRouter();
+  const path = usePathname();
   const { isLoaded, signIn } = useSignIn();
   const verification = useSignInCodeVerification();
   const [showSuccess] = useState(typeof window !== 'undefined' && window.location.search.includes('created=1'));
@@ -61,14 +63,20 @@ export default function LoginPage() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
+  const google = useGoogleRedirect();
+  const googleLoading = google.loading;
+  const [emailMode, setEmailMode] = useState(false);
+  const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const busy = useRef(false);
   const [wrongStrategy, setWrongStrategy] = useState(false);
   const [availableMethods, setAvailableMethods] = useState<string[]>([]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!isLoaded || !signIn || loading || googleLoading) return;
-
+    if (!isLoaded || !signIn || loading || googleLoading || busy.current) return;
+    busy.current = true;
+    google.clearError();
     setLoading(true);
     setWrongStrategy(false);
     setAvailableMethods([]);
@@ -123,28 +131,75 @@ export default function LoginPage() {
         toast.error(msg);
       }
     } finally {
+      busy.current = false;
       setLoading(false);
     }
   }
 
-  async function signInWithGoogle() {
-    if (!isLoaded || !signIn || loading || googleLoading) return;
-    setGoogleLoading(true);
+  function signInWithGoogle() {
+    if (!isLoaded || !signIn || loading || googleLoading || busy.current) return;
+    void google.start(() => signIn.authenticateWithRedirect({
+      strategy: 'oauth_google',
+      redirectUrl: '/sso-callback',
+      redirectUrlComplete: postLoginDestination(),
+    }));
+  }
+
+  async function requestEmailCode(event: React.FormEvent) {
+    event.preventDefault();
+    if (!isLoaded || busy.current || googleLoading || loading) return;
+    busy.current = true;
+    setLoading(true);
+    setEmailError(null);
     try {
-      await signIn.authenticateWithRedirect({
-        strategy: 'oauth_google',
-        redirectUrl: '/sso-callback',
-        redirectUrlComplete: postLoginDestination(),
-      });
-    } catch {
-      setGoogleLoading(false);
-      toast.error('Could not start Google sign-in. Please try again.');
+      if (!await verification.signInByEmail(email)) {
+        setEmailError('Email sign-in is unavailable for this address. Check your email or use your Skulbase password.');
+      }
+    } catch (err) {
+      const code = isClerkAPIResponseError(err) && err.errors[0]?.code;
+      setEmailError(code === 'too_many_requests' ? 'Too many requests. Please wait before trying again.' : 'Could not send a sign-in code. Check your address or use another sign-in method.');
+    } finally {
+      busy.current = false;
+      setLoading(false);
     }
+  }
+
+  // Continue the exact OAuth attempt handed back by Clerk. Never request
+  // another verification code simply because the page mounted.
+  if (path === '/login/verify' && !verification.pending && signIn &&
+      (signIn.status === 'needs_second_factor' || signIn.status === 'needs_client_trust')) {
+    const send = async () => {
+      if (busy.current) return;
+      busy.current = true;
+      setLoading(true);
+      setEmailError(null);
+      try {
+        const outcome = await verification.continueSignIn(signIn);
+        if (outcome === 'complete') router.replace(postLoginDestination());
+        else if (outcome === 'unsupported') setEmailError('This account needs another verification method. Contact your school administrator.');
+      } catch (err) {
+        setEmailError(describeCodeError(err));
+      } finally {
+        setLoading(false);
+        busy.current = false;
+      }
+    };
+    return (
+      <AuthShell title="Verify your sign-in" subtitle="Your account needs one more check.">
+        <div className="flex flex-col gap-5">
+          {emailError && <p role="alert" className="text-sm text-destructive">{emailError}</p>}
+          <button type="button" className={AUTH_PRIMARY_BUTTON} disabled={loading} onClick={send}>
+            {loading ? 'Sending code…' : 'Send verification code'}
+          </button>
+          <Link href="/login" className={AUTH_LINK}>Back to sign in</Link>
+        </div>
+      </AuthShell>
+    );
   }
 
   return (
     <AuthShell
-      title="Welcome back"
+      title={emailMode ? 'Sign-in help' : 'Welcome back'}
       subtitle={<>Sign in to your <Wordmark /> account to continue</>}
       footer={
         <>
@@ -162,8 +217,22 @@ export default function LoginPage() {
           onVerify={verification.verifyCode}
           onResend={verification.resendCode}
           onVerified={() => router.replace(postLoginDestination())}
-          onBack={verification.reset}
+          onBack={() => { verification.reset(); if (path === '/login/verify') router.replace('/login'); }}
         />
+      ) : emailMode ? (
+        <form onSubmit={requestEmailCode} className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <label htmlFor="account-email" className={AUTH_LABEL}>Account email</label>
+            <input type="email" id="account-email" className={AUTH_INPUT} value={email} autoComplete="email"
+              placeholder="you@school.com" required disabled={loading} onChange={e => { setEmail(e.target.value); setEmailError(null); }} />
+            <p className="text-sm text-slate-500">Use the email linked to your Skulbase account.</p>
+          </div>
+          {emailError && <p role="alert" className="text-sm text-destructive">{emailError}</p>}
+          <button className={AUTH_PRIMARY_BUTTON} type="submit" disabled={!isLoaded || loading || !email.trim()}>
+            {loading ? 'Sending code…' : 'Email me a sign-in code'}
+          </button>
+          <button type="button" className={AUTH_LINK} disabled={loading} onClick={() => setEmailMode(false)}>Back to sign in</button>
+        </form>
       ) : (
         <div className="flex flex-col gap-5">
           {showSuccess && (
@@ -230,10 +299,19 @@ export default function LoginPage() {
 
             <AuthDivider />
 
+            {google.error && <p role="alert" className="text-sm text-destructive">{google.error}</p>}
             <button type="button" onClick={signInWithGoogle} disabled={!isLoaded || loading || googleLoading} className={AUTH_SECONDARY_BUTTON}>
               {googleLoading ? <Loader2 className="size-5 animate-spin" aria-label="Redirecting to Google" /> : <GoogleIcon />}
-              Sign in with Google
+              Continue with Google
             </button>
+            <button type="button" className={AUTH_LINK} disabled={!isLoaded || loading || googleLoading}
+              onClick={() => {
+                setEmail(identifier.includes('@') ? identifier.trim() : '');
+                setEmailError(null);
+                setPassword('');
+                google.clearError();
+                setEmailMode(true);
+              }}>More sign-in options</button>
           </form>
         </div>
       )}

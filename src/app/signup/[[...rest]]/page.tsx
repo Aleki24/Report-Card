@@ -3,11 +3,14 @@
 import { useState } from 'react';
 import { useSignUp, useSignIn } from '@clerk/nextjs/legacy';
 import { isClerkAPIResponseError } from '@clerk/nextjs/errors';
-import { useRouter } from 'next/navigation';
+import { useClerk } from '@clerk/nextjs';
+import { activateWebSession } from '@/lib/activate-web-session';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Wordmark } from '@/components/Wordmark';
 import { ChevronRight, KeyRound, Loader2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
+import { useGoogleRedirect } from '@/hooks/useGoogleRedirect';
 import { useSignInCodeVerification } from '@/hooks/useSignInCodeVerification';
 import { VerificationCodeStep } from '@/components/auth/VerificationCodeStep';
 import { PasswordInput } from '@/components/auth/PasswordInput';
@@ -21,7 +24,10 @@ const POST_SIGNUP_DESTINATION = '/dashboard';
 
 export default function SignupPage() {
   const router = useRouter();
-  const { isLoaded: isSignUpLoaded, signUp } = useSignUp();
+  const path = usePathname();
+  const clerk = useClerk();
+  const { isLoaded: isSignUpLoaded, signUp, setActive } = useSignUp();
+  const [username, setUsername] = useState('');
   const { isLoaded: isSignInLoaded, signIn } = useSignIn();
   const verification = useSignInCodeVerification();
   const isLoaded = isSignUpLoaded && isSignInLoaded;
@@ -31,13 +37,15 @@ export default function SignupPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
+  const google = useGoogleRedirect();
+  const googleLoading = google.loading;
 
   const [recovery, setRecovery] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (loading || recovery) return;
+    if (loading || recovery || googleLoading) return;
+    google.clearError();
     let created = false;
     setLoading(true);
 
@@ -102,18 +110,53 @@ export default function SignupPage() {
     }
   }
 
-  async function signUpWithGoogle() {
-    if (!isLoaded || !signUp) return;
-    setGoogleLoading(true);
-    try {
-      await signUp.authenticateWithRedirect({
-        strategy: 'oauth_google',
-        redirectUrl: '/sso-callback',
-        redirectUrlComplete: '/dashboard/onboarding',
-      });
-    } catch {
-      setGoogleLoading(false);
-    }
+  function signUpWithGoogle() {
+    if (!isLoaded || !signUp || loading || googleLoading) return;
+    void google.start(() => signUp.authenticateWithRedirect({
+      strategy: 'oauth_google',
+      redirectUrl: '/sso-callback',
+      redirectUrlComplete: '/dashboard/onboarding',
+    }));
+  }
+
+  // A verified Google identity can still need a unique Skulbase username.
+  // Update this registration in place instead of creating a second account.
+  if (path === '/signup/finish' && signUp?.status === 'missing_requirements'
+      && signUp.missingFields.includes('username') && signUp.verifications.externalAccount?.status === 'verified') {
+    const finish = async (event: React.FormEvent) => {
+      event.preventDefault();
+      if (!username.trim() || loading || !setActive) return;
+      setLoading(true);
+      setRecovery(null);
+      try {
+        const result = await signUp.update({ username: username.trim() });
+        if (result.status !== 'complete' || !result.createdSessionId || !result.createdUserId) {
+          setRecovery('More information is required. Contact your school administrator to finish setup.');
+          return;
+        }
+        await activateWebSession(clerk, result.createdSessionId, setActive, result.createdUserId);
+        router.replace('/dashboard/onboarding');
+      } catch (err) {
+        const detail = isClerkAPIResponseError(err) && err.errors[0]?.longMessage;
+        setRecovery(detail || 'Could not finish setting up your account. Please try signing in.');
+      } finally {
+        setLoading(false);
+      }
+    };
+    return (
+      <AuthShell title="Choose your username" subtitle="You can also use this name to sign in to Skulbase.">
+        <form onSubmit={finish} className="flex flex-col gap-5">
+          <label htmlFor="username" className={AUTH_LABEL}>Username</label>
+          <input id="username" autoComplete="username" required className={AUTH_INPUT} value={username}
+            onChange={e => { setUsername(e.target.value); setRecovery(null); }} />
+          {recovery && <p role="alert" className="text-sm text-destructive">{recovery}</p>}
+          <button type="submit" className={AUTH_PRIMARY_BUTTON} disabled={loading || !username.trim()}>
+            {loading ? 'Saving…' : 'Finish setup'}
+          </button>
+          <Link href="/login" className={AUTH_LINK}>Back to sign in</Link>
+        </form>
+      </AuthShell>
+    );
   }
 
   return (
@@ -193,7 +236,7 @@ export default function SignupPage() {
                 />
               </div>
 
-              <button type="submit" disabled={loading} className={AUTH_PRIMARY_BUTTON}>
+              <button type="submit" disabled={loading || googleLoading} className={AUTH_PRIMARY_BUTTON}>
                 {loading ? <Loader2 className="size-5 animate-spin" aria-label="Creating account" /> : <><UserPlus className="size-4" aria-hidden />Create Account</>}
               </button>
             </>
@@ -201,7 +244,8 @@ export default function SignupPage() {
 
           <AuthDivider />
 
-          <button type="button" onClick={signUpWithGoogle} disabled={!isLoaded || googleLoading} className={AUTH_SECONDARY_BUTTON}>
+          {google.error && <p role="alert" className="text-sm text-destructive">{google.error}</p>}
+          <button type="button" onClick={signUpWithGoogle} disabled={!isLoaded || googleLoading || loading} className={AUTH_SECONDARY_BUTTON}>
             {googleLoading ? <Loader2 className="size-5 animate-spin" aria-label="Redirecting to Google" /> : <GoogleIcon />}
             Sign up with Google
           </button>

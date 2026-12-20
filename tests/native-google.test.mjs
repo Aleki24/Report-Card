@@ -84,3 +84,34 @@ test('only the explicit Clerk new-account response allows a fresh signup', async
     clerk.session = { id: 'another' };
     await assert.rejects(exchange(clerk), /G-READY/);
 });
+
+test('a superseded Android attempt cannot activate or transfer the previous account', async () => {
+    const { clerk, signIn } = fixture();
+    signIn.create = async () => {
+        clerk.client.signIn = { id: 'a-different-attempt' };
+        return signIn;
+    };
+    await assert.rejects(exchange(clerk), /G-EXPIRED/);
+    clerk.client.signIn = signIn;
+    signIn.create = async () => {
+        clerk.client = { ...clerk.client, id: 'replaced' };
+        return signIn;
+    };
+    await assert.rejects(exchange(clerk), /G-EXPIRED/);
+});
+
+test('a stale session id cannot bypass an unfinished Google challenge', async () => {
+    const { clerk, signIn } = fixture('needs_second_factor');
+    signIn.createdSessionId = 'old-session';
+    assert.equal((await exchange(clerk)).createdSessionId, null);
+});
+
+test('a transferred registration must still be current when the exchange finishes', async () => {
+    const { clerk, signIn, signUp } = fixture('needs_first_factor');
+    signIn.firstFactorVerification.status = 'transferable';
+    signUp.create = async () => {
+        clerk.client.signUp = { id: 'new' };
+        return { id: 'old', status: 'complete', createdSessionId: 'old-session' };
+    };
+    await assert.rejects(exchange(clerk), /G-EXPIRED/);
+});

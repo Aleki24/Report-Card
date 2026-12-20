@@ -20,6 +20,7 @@ export async function androidGoogle(
     if (!client || clerk.session) throw new Error('Sign-in isn’t ready. (G-READY)');
     let attempt = client.signIn;
     let url: string;
+    let id = attempt.id;
     if (resume) {
         const [saved, initial] = await Promise.all([SecureStore.getItemAsync(PENDING), Linking.getInitialURL()]);
         if (!initial || !matchesGoogleAttempt(saved, attempt.id, Date.now())) throw new Error(interrupted);
@@ -27,6 +28,7 @@ export async function androidGoogle(
         await SecureStore.deleteItemAsync(PENDING);
     } else {
         attempt = await bounded(attempt.create(googleRequest(redirectUrl, email)), 30_000);
+        id = attempt.id;
         const external = attempt.firstFactorVerification.externalVerificationRedirectURL;
         if (!external || !attempt.id) throw new Error('Could not start Google sign-in. (G-OPEN)');
         // Save only a short-lived attempt ID, never tokens, callback URLs or invite codes.
@@ -42,21 +44,21 @@ export async function androidGoogle(
         }
     }
 
-    const id = attempt.id;
     if (!id || clerk.client?.signIn.id !== id || clerk.session) throw new Error(interrupted);
     const rotatingTokenNonce = callbackNonce(url, redirectUrl);
     const signIn = await bounded(attempt.reload({ rotatingTokenNonce }), 30_000);
-    if (signIn.id !== id) throw new Error(interrupted);
+    if (signIn.id !== id || clerk.client?.signIn.id !== id || clerk.session) throw new Error(interrupted);
     const status = signIn.firstFactorVerification.status;
     if (status === 'failed' || status === 'expired') {
         throw new Error('Google could not verify the account. Please sign in again. (G-VERIFY)');
     }
     const signUp = status === 'transferable' ? await bounded(client.signUp.create({ transfer: true }), 30_000) : undefined;
+    if (signUp?.id && clerk.client?.signUp.id !== signUp.id) throw new Error(interrupted);
     return {
         authSessionResult: { type: 'success', url },
         signIn, signUp,
         // Never use a session from a previous sign-up on the same phone.
-        createdSessionId: signUp ? signUp.createdSessionId : signIn.createdSessionId,
+        createdSessionId: signUp ? signUp.createdSessionId : signIn.status === 'complete' ? signIn.createdSessionId : null,
         setActive: params => clerk.setActive(params),
     };
 }

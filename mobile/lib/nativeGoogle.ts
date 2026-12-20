@@ -57,6 +57,13 @@ export async function exchangeGoogleToken(
 ): Promise<NativeResult> {
     const client = clerk.client;
     if (!client || clerk.session || !token) throw new Error('Sign-in isn’t ready. (G-READY)');
+    const clientId = client.id;
+    const ensureCurrent = (attemptId?: string | null) => {
+        if (clerk.session || !clerk.client || (clientId && clerk.client.id !== clientId)
+            || (attemptId && clerk.client.signIn.id !== attemptId)) {
+            throw new Error('This sign-in is no longer current. (G-EXPIRED)');
+        }
+    };
     const auth = { strategy: 'google_one_tap' as const, token };
     const common = {
         native: true as const, authSessionResult: null,
@@ -66,16 +73,20 @@ export async function exchangeGoogleToken(
     try {
         signIn = await limit(client.signIn.create(auth), 30_000);
     } catch (err) {
-        if (!isUnregistered(err) || clerk.session || clerk.client?.id !== client.id) throw err;
+        if (!isUnregistered(err)) throw err;
+        ensureCurrent();
         const signUp = await limit(client.signUp.create(auth), 30_000);
+        ensureCurrent();
+        if (signUp.id && clerk.client?.signUp.id !== signUp.id) throw new Error('This sign-in is no longer current. (G-EXPIRED)');
         return { ...common, signUp, createdSessionId: signUp.createdSessionId };
     }
+    if (!signIn.id) throw new Error('This sign-in is no longer current. (G-EXPIRED)');
+    ensureCurrent(signIn.id);
     if (signIn.firstFactorVerification?.status === 'transferable') {
-        if (clerk.session || !signIn.id || clerk.client?.signIn.id !== signIn.id) {
-            throw new Error('This sign-in is no longer current. (G-EXPIRED)');
-        }
         const signUp = await limit(client.signUp.create({ transfer: true }), 30_000);
+        ensureCurrent();
+        if (signUp.id && clerk.client?.signUp.id !== signUp.id) throw new Error('This sign-in is no longer current. (G-EXPIRED)');
         return { ...common, signIn, signUp, createdSessionId: signUp.createdSessionId };
     }
-    return { ...common, signIn, createdSessionId: signIn.createdSessionId };
+    return { ...common, signIn, createdSessionId: signIn.status === 'complete' ? signIn.createdSessionId : null };
 }
