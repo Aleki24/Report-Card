@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from 'react';
+import { useClerk } from '@clerk/nextjs';
+import { activateWebSession, SESSION_ERROR } from '@/lib/activate-web-session';
 import { useSignIn } from '@clerk/nextjs/legacy';
 import { isClerkAPIResponseError } from '@clerk/nextjs/errors';
 import type { SignInResource, SignInSecondFactor } from '@clerk/nextjs/types';
@@ -72,6 +74,7 @@ function prepareCode(signIn: SignInResource, factor: CodeFactor): Promise<SignIn
 
 /** Friendly copy for the Clerk errors a code attempt realistically hits. */
 export function describeCodeError(err: unknown): string {
+  if (err instanceof Error && err.message === SESSION_ERROR) return SESSION_ERROR;
   const apiError = isClerkAPIResponseError(err) ? err.errors[0] : undefined;
   switch (apiError?.code) {
     case 'form_code_incorrect':
@@ -102,9 +105,10 @@ export function describeCodeError(err: unknown): string {
  * for a server-issued sign-in ticket instead.
  */
 export function useSignInCodeVerification() {
+  const clerk = useClerk();
   const { signIn, setActive } = useSignIn();
   const [pending, setPending] = useState<PendingCodeVerification | null>(null);
-  const [factor, setFactor] = useState<CodeFactor | null>(null);
+  const [challenge, setChallenge] = useState<{ resource: SignInResource; id: string; factor: CodeFactor; first: boolean } | null>(null);
   const [cooldown, setCooldown] = useState(0);
 
   useEffect(() => {
@@ -113,19 +117,37 @@ export function useSignInCodeVerification() {
     return () => window.clearTimeout(timer);
   }, [cooldown]);
 
-  const sendCode = useCallback(async (resource: SignInResource, target: CodeFactor) => {
-    await prepareCode(resource, target);
-    setFactor(target);
+  const sendCode = useCallback(async (resource: SignInResource, target: CodeFactor, first = false) => {
+    const id = resource.id;
+    if (!id) throw new Error(SESSION_ERROR);
+    if (first && target.strategy === 'email_code') {
+      await resource.prepareFirstFactor({ strategy: 'email_code', emailAddressId: target.emailAddressId });
+    } else {
+      await prepareCode(resource, target);
+    }
+    setChallenge({ resource, id, factor: target, first });
     setPending({ strategy: target.strategy, safeIdentifier: target.safeIdentifier });
     setCooldown(RESEND_COOLDOWN_SECONDS);
   }, []);
 
+  // Start only on an explicit request, using a real inbox offered by Clerk.
+  const signInByEmail = useCallback(async (email: string) => {
+    const identifier = email.trim();
+    if (!signIn || pending || cooldown || isPlaceholderEmail(identifier) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) return false;
+    const attempt = await signIn.create({ identifier });
+    if (attempt.status !== 'needs_first_factor') return false;
+    const factor = attempt.supportedFirstFactors?.find(f => f.strategy === 'email_code' && f.emailAddressId && !isPlaceholderEmail(f.safeIdentifier));
+    if (factor?.strategy !== 'email_code') return false;
+    await sendCode(attempt, factor, true);
+    return true;
+  }, [signIn, pending, cooldown, sendCode]);
+
   /** Activates the session once Clerk reports the sign-in finished. */
   const activateIfComplete = useCallback(async (result: SignInResource): Promise<boolean> => {
     if (result.status !== 'complete' || !result.createdSessionId || !setActive) return false;
-    await setActive({ session: result.createdSessionId });
+    await activateWebSession(clerk, result.createdSessionId, setActive);
     return true;
-  }, [setActive]);
+  }, [clerk, setActive]);
 
   const continueSignIn = useCallback(async (
     result: SignInResource,
@@ -156,21 +178,32 @@ export function useSignInCodeVerification() {
   }, [signIn, activateIfComplete]);
 
   /** Submits the code; resolves true once the session is active. Throws Clerk errors. */
-  const verifyCode = useCallback(async (code: string): Promise<boolean> => {
-    if (!signIn || !pending) return false;
-    return activateIfComplete(await signIn.attemptSecondFactor({ strategy: pending.strategy, code: code.trim() }));
-  }, [signIn, pending, activateIfComplete]);
+  const verifyCode = useCallback(async (code: string): Promise<boolean | 'next'> => {
+    if (!pending || !challenge || !signIn || signIn.id !== challenge.id) throw new Error(SESSION_ERROR);
+    const { resource, first } = challenge;
+    if (first) {
+      const result = await resource.attemptFirstFactor({ strategy: 'email_code', code: code.trim() });
+      if (result.id !== challenge.id) throw new Error(SESSION_ERROR);
+      const outcome = await continueSignIn(result);
+      if (outcome === 'verify') return 'next' as const;
+      return outcome === 'complete';
+    }
+    const result = await resource.attemptSecondFactor({ strategy: pending.strategy, code: code.trim() });
+    if (result.id !== challenge.id) throw new Error(SESSION_ERROR);
+    return activateIfComplete(result);
+  }, [signIn, pending, challenge, activateIfComplete, continueSignIn]);
 
   const resendCode = useCallback(async () => {
-    if (!signIn || !factor || cooldown > 0) return;
-    await sendCode(signIn, factor);
-  }, [signIn, factor, cooldown, sendCode]);
+    if (!challenge || cooldown > 0) return;
+    if (!signIn || signIn.id !== challenge.id) throw new Error(SESSION_ERROR);
+    await sendCode(challenge.resource, challenge.factor, challenge.first);
+  }, [signIn, challenge, cooldown, sendCode]);
 
   const reset = useCallback(() => {
     setPending(null);
-    setFactor(null);
+    setChallenge(null);
     setCooldown(0);
   }, []);
 
-  return { pending, cooldown, continueSignIn, signInWithTicket, verifyCode, resendCode, reset };
+  return { pending, cooldown, signInByEmail, continueSignIn, signInWithTicket, verifyCode, resendCode, reset };
 }

@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
 import { activateClerkSession, bounded, waitForGoogle } from './googleSession';
+import { googlePicker } from './googleDevice';
+import { exchangeGoogleToken, pickGoogleAccount } from './nativeGoogle';
 import { androidGoogle } from './androidGoogle';
 import { isClerkAPIResponseError, useClerk, useSSO } from '@clerk/clerk-expo';
 import { completeGoogleProfile } from './googleRegistration';
@@ -37,7 +39,25 @@ export function clerkMessage(err: unknown, byCode: Readonly<Record<string, strin
     return networkMessage(err) ?? (err instanceof Error ? err.message : fallback);
 }
 
-// Expo shares one browser redirect listener across login, signup and activation.
+// Never open the browser on native cancellation. The user can explicitly
+// choose the email-specific browser flow from Sign-in help instead.
+async function startAndroid(clerk: ReturnType<typeof useClerk>, resume: boolean, invite: boolean, email?: string) {
+    if (!googlePicker || resume || email !== undefined) {
+        return androidGoogle(clerk, SSO_REDIRECT_URL, resume, invite, email);
+    }
+    if (!clerk.loaded || !clerk.client || clerk.session) throw new Error('Sign-in isn’t ready. (G-READY)');
+    const clientId = clerk.client.id;
+    const attemptId = clerk.client.signIn.id;
+    const token = await bounded(pickGoogleAccount(googlePicker), 120_000);
+    if (!token) return null;
+    if (!clerk.client || clerk.client.id !== clientId || clerk.client.signIn.id !== attemptId) {
+        throw new Error('This sign-in is no longer current. (G-EXPIRED)');
+    }
+    return exchangeGoogleToken(clerk, token, err => isClerkAPIResponseError(err)
+        && err.errors.some(e => e.code === 'external_account_not_found'), bounded);
+}
+
+// All entry points share one in-flight sign-in, including the native picker.
 let googleInProgress = false;
 
 /** Keep the screen that started Google visible so it can handle verification and errors. */
@@ -56,8 +76,10 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
         setLoading(true);
         try {
             const result = Platform.OS === 'android'
-                ? await androidGoogle(clerk, SSO_REDIRECT_URL, resume, inviteUsername !== undefined, email)
+                ? await startAndroid(clerk, resume, inviteUsername !== undefined, email)
                 : await waitForGoogle(startSSOFlow({ strategy: 'oauth_google', redirectUrl: SSO_REDIRECT_URL }));
+            if (!result) return false;
+            const native = 'native' in result && result.native === true;
             const { authSessionResult, createdSessionId, setActive, signIn } = result;
             if (createdSessionId && setActive) {
                 await activateClerkSession(clerk, createdSessionId, setActive);
@@ -66,10 +88,13 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
             // useSSO transfers a verified Google identity to signUp for new
             // accounts. Only continue this attempt, never a previous sign-up.
             let registration = result.signUp;
-            const transferred = signIn?.firstFactorVerification?.status === 'transferable';
-            if (authSessionResult?.type === 'success' && transferred && registration && setActive) {
+            const transferred = native ? !!registration : signIn?.firstFactorVerification?.status === 'transferable';
+            if ((native || authSessionResult?.type === 'success') && transferred && registration && setActive) {
                 registration = await bounded(completeGoogleProfile(registration, inviteUsername,
                     err => isClerkAPIResponseError(err) && err.errors[0]?.code === 'form_identifier_exists'), 30_000);
+                if (Platform.OS === 'android' && registration.id && clerk.client?.signUp.id !== registration.id) {
+                    throw new Error('This sign-in is no longer current. (G-EXPIRED)');
+                }
                 if (registration.status === 'complete' && registration.createdSessionId) {
                     await activateClerkSession(clerk, registration.createdSessionId, setActive);
                     return true;
@@ -81,20 +106,24 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
                 setError('Google needs more account details. Choose Create account to finish setting up, or use your school invite. (G-SETUP)');
                 return false;
             }
-            if (authSessionResult?.type === 'success' && signIn && !transferred) {
+            if ((native || authSessionResult?.type === 'success') && signIn && !transferred) {
                 const outcome = await bounded(continueSignIn(signIn), 30_000);
                 if (outcome !== 'unsupported') return true;
             }
             if (authSessionResult?.type !== 'cancel' && authSessionResult?.type !== 'dismiss') {
-                if (!authSessionResult) setError('Sign-in isn’t ready. Please try again. (G-READY)');
-                else if (authSessionResult.type !== 'success') setError('Google could not return to Skulbase. Try opening the app again. (G-RETURN)');
+                if (!native && !authSessionResult) setError('Sign-in isn’t ready. Please try again. (G-READY)');
+                else if (!native && authSessionResult?.type !== 'success') setError('Google could not return to Skulbase. Try opening the app again. (G-RETURN)');
                 else if (signIn?.status === 'needs_first_factor') setError('Use your account password or choose a different Google account. (G-VERIFY)');
                 else if (signIn?.status === 'needs_second_factor') setError('This account needs another verification method. Finish verification on the web. (G-MFA)');
                 else setError('Google could not verify this account. Try again with your school email or use your username and password. (G-SESSION)');
             }
             return false;
         } catch (err) {
-            setError(describeAuthError(err, 'Google sign-in failed.'));
+            if (Platform.OS === 'android' && isClerkAPIResponseError(err) && err.errors[0]?.code === 'too_many_requests') {
+                setError('Too many requests. Please wait before trying again.');
+            } else {
+                setError(describeAuthError(err, 'Google sign-in failed.'));
+            }
             return false;
         } finally {
             googleInProgress = false;

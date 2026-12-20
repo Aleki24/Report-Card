@@ -5,10 +5,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth, useClerk, useUser } from '@clerk/nextjs';
 import { useSignUp } from '@clerk/nextjs/legacy';
-import { isClerkAPIResponseError } from '@clerk/nextjs/errors';
 import { ArrowRight, CheckCircle2, KeyRound, Loader2, LogOut } from 'lucide-react';
+import { useGoogleRedirect } from '@/hooks/useGoogleRedirect';
 import { useSignInCodeVerification } from '@/hooks/useSignInCodeVerification';
-import { activationUrl, extractInviteCode, INVITE_CODE_LENGTH, savePendingActivation } from '@/lib/activation-link';
+import { activationUrl, clearPendingActivation, extractInviteCode, INVITE_CODE_LENGTH, savePendingActivation } from '@/lib/activation-link';
 import { isPlaceholderEmail } from '@/lib/placeholder-email';
 import { ROLE_LABELS } from '@/lib/roles';
 import { cn } from '@/lib/utils';
@@ -80,7 +80,8 @@ export default function ActivatePage() {
     const [password, setPassword] = useState('');
     const [verifying, setVerifying] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-    const [googleLoading, setGoogleLoading] = useState(false);
+    const google = useGoogleRedirect();
+    const googleLoading = google.loading;
     const [error, setError] = useState<string | null>(null);
     const [doneMessage, setDoneMessage] = useState('');
     const [signedIn, setSignedIn] = useState(false);
@@ -139,6 +140,8 @@ export default function ActivatePage() {
     }
 
     function startOver() {
+        clearPendingActivation();
+        google.clearError();
         setStage('code');
         setInvite(null);
         setCode('');
@@ -147,27 +150,23 @@ export default function ActivatePage() {
         setError(null);
     }
 
-    async function handleGoogle() {
-        if (!isLoaded || !signUp) return;
+    function handleGoogle() {
+        if (!isLoaded || !signUp || submitting || googleLoading) return;
         setError(null);
-        setGoogleLoading(true);
-        try {
-            // Read back by /activate/callback once Google redirects home.
+        void google.start(() => {
             savePendingActivation(code, username || invite?.username || '');
-            await signUp.authenticateWithRedirect({
+            return signUp.authenticateWithRedirect({
                 strategy: 'oauth_google',
                 redirectUrl: '/activate/callback',
-                redirectUrlComplete: '/activate/callback',
+                redirectUrlComplete: '/activate/process',
             });
-        } catch (err) {
-            console.error('Google activation error:', err);
-            setError((isClerkAPIResponseError(err) && err.errors[0]?.longMessage) || 'Could not start Google sign-in.');
-            setGoogleLoading(false);
-        }
+        });
     }
 
     async function handleSubmit(e: FormEvent<HTMLFormElement>) {
         e.preventDefault();
+        if (submitting || googleLoading) return;
+        google.clearError();
         const problem = usernameProblem(username)
             ?? (password.length < MIN_PASSWORD_LENGTH ? `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` : null);
         if (problem) {
@@ -396,6 +395,7 @@ export default function ActivatePage() {
                     {!invite.reset && (
                         <>
                             <AuthDivider label="or" />
+                            {google.error && <p role="alert" className="text-sm text-destructive">{google.error}</p>}
                             <button type="button" onClick={handleGoogle} disabled={!isLoaded || googleLoading || submitting} className={AUTH_SECONDARY_BUTTON}>
                                 {googleLoading ? <Loader2 className="size-5 animate-spin" aria-label="Redirecting to Google" /> : <GoogleIcon />}
                                 Continue with Google

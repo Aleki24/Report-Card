@@ -12,6 +12,7 @@ import {
 } from '@/components/auth/AuthShell';
 import { VerificationCodeStep } from '@/components/auth/VerificationCodeStep';
 import { GoogleRecovery } from '@/components/auth/GoogleRecovery';
+import { googlePicker } from '@/lib/googleDevice';
 import { recoveryEmail } from '@/lib/signInRecovery';
 import { Notice } from '@/components/ui';
 
@@ -138,7 +139,7 @@ export default function SignInScreen() {
                                 <>If Google asks again, choose “Try another way” if offered. If codes stop arriving, pause requests. You can also sign in with your Skulbase password or{' '}
                                     <AuthLink label="set one using your account email" onPress={recover} />.</>
                             ) : (
-                                <AuthLink label={Platform.OS === 'android' ? 'Google stuck? Try another way' : 'Trouble verifying with Google?'}
+                                <AuthLink label={Platform.OS === 'android' ? (googlePicker ? 'More sign-in options' : 'Google stuck? Try another way') : 'Trouble verifying with Google?'}
                                     onPress={() => { setError(null); google.clearError(); setGoogleHelp(true); }} />
                             )}
                         </AuthFootnote>

@@ -3,6 +3,8 @@
 import { activationUrl, clearPendingActivation, readPendingActivation } from '@/lib/activation-link';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useClerk } from '@clerk/nextjs';
+import { activateWebSession } from '@/lib/activate-web-session';
 import { useSignUp, useSignIn } from '@clerk/nextjs/legacy';
 import { isClerkAPIResponseError } from '@clerk/nextjs/errors';
 import { AUTH_PRIMARY_BUTTON, AUTH_SECONDARY_BUTTON, AuthShell, AuthStatus } from '@/components/auth/AuthShell';
@@ -28,11 +30,22 @@ function describe(err: unknown): string {
  * they left for Google.
  */
 export default function ActivateProcessPage() {
+  const clerk = useClerk();
   const { isLoaded: signUpLoaded, signUp, setActive } = useSignUp();
   const { isLoaded: signInLoaded, signIn } = useSignIn();
   const [view, setView] = useState<View>({ kind: 'working', message: 'Checking your Google sign-in…' });
   // Clerk objects change identity as they load; link the account only once.
   const started = useRef(false);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      if (!started.current) {
+        started.current = true;
+        setView({ kind: 'error', message: 'Google did not finish signing you in. Please start activation again.' });
+      }
+    }, 30_000);
+    return () => window.clearTimeout(timeout);
+  }, []);
 
   useEffect(() => {
     if (!signUpLoaded || !signInLoaded || started.current) return;
@@ -50,7 +63,8 @@ export default function ActivateProcessPage() {
       try {
         // This Google account already has a Skulbase login. Linking it would
         // take over whatever account it belongs to, so stop here.
-        if (signIn?.status === 'complete') {
+        if (signIn?.status === 'complete' || signIn?.status === 'needs_second_factor' || signIn?.status === 'needs_client_trust') {
+          clearPendingActivation();
           setView({ kind: 'error', existingAccount: true, code: inviteCode, message: 'This Google account is already linked to a Skulbase account. Sign in with it, or activate your invite with a different Google account.' });
           return;
         }
@@ -71,7 +85,7 @@ export default function ActivateProcessPage() {
 
         // The session must be active first: the API checks that the account
         // being linked belongs to the signed-in user.
-        await setActive?.({ session: result.createdSessionId });
+        await activateWebSession(clerk, result.createdSessionId, setActive, result.createdUserId);
 
         setView({ kind: 'working', message: 'Linking your account to your school…' });
         const res = await fetch('/api/auth/activate-google', {
@@ -95,7 +109,7 @@ export default function ActivateProcessPage() {
         setView({ kind: 'error', message: describe(err) });
       }
     })();
-  }, [signUpLoaded, signInLoaded, signUp, signIn, setActive]);
+  }, [clerk, signUpLoaded, signInLoaded, signUp, signIn, setActive]);
 
   if (view.kind === 'error') {
     return (

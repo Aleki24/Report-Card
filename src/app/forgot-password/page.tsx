@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSignIn } from '@clerk/nextjs/legacy';
 import { isClerkAPIResponseError } from '@clerk/nextjs/errors';
 import { useRouter } from 'next/navigation';
@@ -8,6 +8,8 @@ import Link from 'next/link';
 import { ArrowLeft, KeyRound, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AUTH_INPUT, AUTH_LABEL, AUTH_LINK, AUTH_PRIMARY_BUTTON, AUTH_SECONDARY_BUTTON, AuthShell, AuthStatus } from '@/components/auth/AuthShell';
+import { VerificationCodeStep } from '@/components/auth/VerificationCodeStep';
+import { useSignInCodeVerification } from '@/hooks/useSignInCodeVerification';
 import { PasswordInput } from '@/components/auth/PasswordInput';
 import { resolveLoginIdentifier } from '@/lib/login-identifier';
 import { isPlaceholderEmail } from '@/lib/placeholder-email';
@@ -35,7 +37,9 @@ function clerkMessage(err: unknown, known: Record<string, string>, fallback: str
  */
 export default function ForgotPasswordPage() {
   const router = useRouter();
-  const { isLoaded, signIn, setActive } = useSignIn();
+  const { isLoaded, signIn } = useSignIn();
+  const verification = useSignInCodeVerification();
+  const busy = useRef(false);
 
   const [step, setStep] = useState<Step>('request');
   const [email, setEmail] = useState('');
@@ -48,7 +52,8 @@ export default function ForgotPasswordPage() {
 
   async function handleRequestCode(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!isLoaded || !signIn) return;
+    if (!isLoaded || !signIn || busy.current) return;
+    busy.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -67,27 +72,36 @@ export default function ForgotPasswordPage() {
       const notFound = 'No account uses this email address or username.';
       setError(clerkMessage(err, { form_identifier_not_found: notFound, form_identifier_invalid: notFound }, 'We couldn’t send a code. Please try again.'));
     } finally {
+      busy.current = false;
       setLoading(false);
     }
   }
 
   async function handleResetPassword(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!isLoaded || !signIn) return;
+    if (!isLoaded || !signIn || busy.current) return;
+    busy.current = true;
     setLoading(true);
     setError(null);
     try {
-      const attempt = await signIn.attemptFirstFactor({ strategy: 'reset_password_email_code', code });
+      // Clerk consumes a valid reset code even when the new password is rejected.
+      const attempt = signIn.status === 'needs_new_password'
+        ? signIn
+        : await signIn.attemptFirstFactor({ strategy: 'reset_password_email_code', code });
       const result = attempt.status === 'needs_new_password'
-        ? await signIn.resetPassword({ password, signOutOfOtherSessions: true })
+        ? await attempt.resetPassword({ password, signOutOfOtherSessions: true })
         : attempt;
-      if (result.status === 'complete') {
-        await setActive({ session: result.createdSessionId });
-        toast.success('Password saved. You can sign in with it or with Google.');
-        router.push('/dashboard');
+      const outcome = await verification.continueSignIn(result);
+      if (outcome === 'unsupported') {
+        setError('We couldn’t complete sign-in. Try signing in with your password or contact your school administrator.');
         return;
       }
-      setError('We couldn’t finish resetting your password. Request a new code and try again.');
+      setCode('');
+      setPassword('');
+      if (outcome === 'complete') {
+        toast.success('Password saved. You can sign in with it or with Google.');
+        router.replace('/dashboard');
+      }
     } catch (err) {
       setError(clerkMessage(err, {
         form_code_incorrect: 'That code is wrong or has expired.',
@@ -95,11 +109,23 @@ export default function ForgotPasswordPage() {
         form_password_length_too_short: `Use at least ${MIN_PASSWORD} characters.`,
       }, 'We couldn’t reset your password. Please try again.'));
     } finally {
+      busy.current = false;
       setLoading(false);
     }
   }
 
+  if (verification.pending) {
+    return (
+      <AuthShell title="Verify your sign-in">
+        <VerificationCodeStep pending={verification.pending} cooldown={verification.cooldown}
+          onVerify={verification.verifyCode} onResend={verification.resendCode}
+          onVerified={() => router.replace('/dashboard')} onBack={() => router.replace('/login')} />
+      </AuthShell>
+    );
+  }
+
   const backToRequest = () => {
+    if (busy.current) return;
     setStep('request');
     setCode('');
     setPassword('');
