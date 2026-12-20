@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useAuth } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
+import { googlePicker } from './googleDevice';
 import { clearCache } from './queryCache';
 
 /** Long enough for a slow network, short enough that nobody stares at a spinner. */
@@ -20,7 +21,13 @@ export function useSignOut() {
         setSigningOut(true);
         try {
             await clearCache();
-            await Promise.race([signOut(), new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT_MS))]);
+            // Clear Credential Manager's account preference, without removing
+            // anyone's Google account from a shared school phone.
+            const clearGoogle = Promise.resolve().then(() => googlePicker?.module.signOut()).catch(() => undefined);
+            await Promise.race([
+                Promise.all([signOut(), clearGoogle]),
+                new Promise(resolve => setTimeout(resolve, SIGN_OUT_WAIT_MS)),
+            ]);
         } catch {
             // The session is dropped on this phone either way; carry on to sign-in.
         } finally {

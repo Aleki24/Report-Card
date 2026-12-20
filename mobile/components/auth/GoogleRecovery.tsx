@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import * as Updates from 'expo-updates';
 import { Mail } from 'lucide-react-native';
+import { googlePicker } from '@/lib/googleDevice';
 import { recoveryEmail } from '@/lib/signInRecovery';
 import type { useGoogleSignIn } from '@/lib/useGoogleSignIn';
 import { describeCodeError } from '@/lib/useSignInCodeVerification';
@@ -51,7 +52,7 @@ export function GoogleRecovery({ initialEmail, google, ready, sendEmail, onBack 
 
     return (
         <AuthShell title="Sign-in help" subtitle="Use the email linked to your Skulbase account."
-            footer={Updates.channel && release ? <AuthFootnote>{Updates.channel} · {release}</AuthFootnote> : null}>
+            footer={Updates.channel && release ? <AuthFootnote>{Updates.channel} · {release}{googlePicker ? ' · Android sign-in' : ''}</AuthFootnote> : null}>
             <AuthStack>
                 <AuthField label="Account email" value={value}
                     onChangeText={text => { setValue(text); setError(null); google.clearError(); }}
@@ -60,7 +61,7 @@ export function GoogleRecovery({ initialEmail, google, ready, sendEmail, onBack 
                     editable={!busy} hint={value.trim() && !email ? 'Enter a valid email address.' : undefined} />
                 <AuthError message={error ?? google.error} />
                 <AuthFootnote>Google will use this email to find your account and ask you to confirm access.</AuthFootnote>
-                <GoogleButton onPress={() => void submit('google')} loading={google.loading} disabled={disabled} />
+                <GoogleButton label={googlePicker ? 'Use Google in browser' : undefined} onPress={() => void submit('google')} loading={google.loading} disabled={disabled} />
                 <AuthDivider label="or stay in Skulbase" />
                 <AuthPrimaryButton label="Email me a sign-in code" icon={Mail} onPress={() => void submit('email')}
                     loading={sending} disabled={disabled} />
