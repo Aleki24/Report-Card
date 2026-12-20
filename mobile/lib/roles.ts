@@ -86,7 +86,7 @@ export type StaffScreen =
     | 'fees' | 'billing' | 'expenses'
     | 'boarding' | 'health' | 'discipline'
     | 'transport' | 'library' | 'inventory' | 'leave'
-    | 'announcements' | 'assignments'
+    | 'announcements' | 'assignments' | 'resources'
     | 'users' | 'settings' | 'profile';
 
 const STAFF_EVERYONE: PageAccess = { roles: STAFF_ROLES };
@@ -117,6 +117,7 @@ export const STAFF_SCREENS: Record<StaffScreen, ScreenMeta<`/staff${string}`>> =
     inventory: { title: 'Inventory', tabLabel: 'Stores', icon: FEATURE_ICONS.inventory, description: 'Stock, assets and requisitions', href: '/staff/inventory', access: [PAGE_ACCESS.inventory] },
     leave: { title: 'Staff Leave', tabLabel: 'Leave', icon: FEATURE_ICONS.leave, description: 'Requests and approvals', href: '/staff/leave', access: [PAGE_ACCESS.leave] },
     announcements: { title: 'Announcements', tabLabel: 'News', icon: FEATURE_ICONS.announcements, description: 'School news and updates', href: '/staff/announcements', access: [PAGE_ACCESS.announcements] },
+    resources: { title: 'Resources', tabLabel: 'Resources', icon: FEATURE_ICONS.subjects, description: 'Read study notes shared with your school', href: '/staff/resources', access: [PAGE_ACCESS.resources] },
     assignments: { title: 'Assignments', tabLabel: 'Work', icon: FEATURE_ICONS.assignments, description: 'Homework for your classes', href: '/staff/assignments', access: [PAGE_ACCESS.assignments] },
     users: { title: 'Users', tabLabel: 'Users', icon: FEATURE_ICONS.users, description: 'Accounts, roles and access', href: '/staff/users', access: [PAGE_ACCESS.users] },
     settings: { title: 'Settings', tabLabel: 'Settings', icon: FEATURE_ICONS.settings, description: 'School profile, terms, modules and duties', href: '/staff/settings', access: [PAGE_ACCESS.settings] },
@@ -126,7 +127,7 @@ export const STAFF_SCREENS: Record<StaffScreen, ScreenMeta<`/staff${string}`>> =
 /** The web menu's order: its groups top to bottom, then the pinned items. */
 const STAFF_SCREEN_ORDER: readonly StaffScreen[] = [
     'index',
-    'exams', 'reports', 'attendance', 'analytics', 'calendar', 'timetable', 'exam-papers', 'lesson-records', 'cbc',
+    'exams', 'resources', 'reports', 'attendance', 'analytics', 'calendar', 'timetable', 'exam-papers', 'lesson-records', 'cbc',
     'people/index', 'parent-accounts', 'classes', 'subjects',
     'fees', 'billing', 'expenses',
     'boarding', 'health', 'discipline',
@@ -157,11 +158,12 @@ export function getStaffNav(viewer: Viewer): { primary: StaffScreen[]; overflow:
 
 // ── Student screens ──────────────────────────────────────────
 
-export type StudentScreen = 'index' | 'results' | 'subjects/index' | 'timetable' | 'attendance' | 'fees' | 'profile';
+export type StudentScreen = 'index' | 'results' | 'subjects/index' | 'resources' | 'timetable' | 'attendance' | 'fees' | 'profile';
 
 export const STUDENT_SCREENS: Record<StudentScreen, ScreenMeta<`/student${string}`>> = {
     index: { title: 'Dashboard', tabLabel: 'Home', icon: FEATURE_ICONS.dashboard, description: 'Your day at a glance', href: '/student', access: [PAGE_ACCESS.studentDashboard] },
     results: { title: 'My Results', tabLabel: 'Results', icon: FEATURE_ICONS.results, description: 'Exam marks and report cards', href: '/student/results', access: [PAGE_ACCESS.myResults] },
+    resources: { title: 'Resources', tabLabel: 'Resources', icon: FEATURE_ICONS.subjects, description: 'Read notes for your grade and subjects', href: '/student/resources', access: [PAGE_ACCESS.myResources] },
     'subjects/index': { title: 'My Subjects', tabLabel: 'Subjects', icon: FEATURE_ICONS.subjects, description: 'Performance, homework and notes per subject', href: '/student/subjects', access: [PAGE_ACCESS.mySubjects] },
     timetable: { title: 'Timetable', tabLabel: 'Timetable', icon: FEATURE_ICONS.timetable, description: 'Your class timetable', href: '/student/timetable', access: [PAGE_ACCESS.myTimetable] },
     fees: { title: 'Fees', tabLabel: 'Fees', icon: FEATURE_ICONS.fees, description: 'Balance, payments and paying online', href: '/student/fees', access: [PAGE_ACCESS.myFees] },
@@ -169,7 +171,7 @@ export const STUDENT_SCREENS: Record<StudentScreen, ScreenMeta<`/student${string
     profile: { title: 'My Profile', tabLabel: 'Profile', icon: FEATURE_ICONS.profile, description: 'Your details and account', href: '/student/profile', access: [PAGE_ACCESS.myProfile] },
 };
 
-const STUDENT_ORDER: readonly StudentScreen[] = ['index', 'results', 'subjects/index', 'timetable', 'attendance', 'fees', 'profile'];
+const STUDENT_ORDER: readonly StudentScreen[] = ['index', 'results', 'subjects/index', 'resources', 'timetable', 'attendance', 'fees', 'profile'];
 
 export function canAccessStudentScreen(screen: StudentScreen, viewer: Viewer): boolean {
     return canOpen(STUDENT_SCREENS[screen], viewer);

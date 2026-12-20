@@ -1,11 +1,11 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { formatPercent, scoreColor } from '@/lib/format';
 import { spacing, fonts, makeStyles, useTheme } from '@/lib/theme';
 import {
-    BackLink, Badge, Card, EmptyState, ErrorBanner, ListCard, ListRow, LoadingView, ProgressBar, Screen, SectionLabel, StatGrid, StatTile,
+    BackLink, Badge, Button, Card, EmptyState, ErrorBanner, ListCard, ListRow, LoadingView, ProgressBar, Screen, SectionLabel, StatGrid, StatTile,
 } from '@/components/ui';
 import { SubjectTypeBadge } from '@/components/student/SubjectTypeBadge';
 import { AssignmentItem, sortHomework } from '@/components/student/AssignmentItem';
@@ -16,6 +16,7 @@ import type { DashboardData, PerformanceTrend, Subject } from '@/lib/types';
 export default function SubjectDetailScreen() {
     const { colors } = useTheme();
     const styles = useStyles();
+    const router = useRouter();
     const { subjectId } = useLocalSearchParams<{ subjectId: string }>();
     const subjects = useApiQuery<Subject[]>('/api/school/student/subjects');
     const perf = useApiQuery<PerformanceTrend[]>('/api/school/student/performance');
@@ -75,6 +76,7 @@ export default function SubjectDetailScreen() {
                 {subject.enrollment_role === 'ELECTIVE' ? <Badge label="My elective" variant="info" /> : null}
             </View>
 
+            <Button variant="secondary" label="Study notes" onPress={() => router.push({ pathname: '/student/resources', params: { subject: subject.id } })} />
             <StatGrid>
                 <StatTile label="Latest average" value={formatPercent(latest?.average, 1)} tone={scoreColor(colors, latest?.average)} />
                 <StatTile

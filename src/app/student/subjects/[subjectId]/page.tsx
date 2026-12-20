@@ -126,6 +126,7 @@ export default function StudentSubjectPage() {
             <PageHeader
                 className="mb-0"
                 title={subject.name}
+                action={<Link href={'/student/resources?subject=' + subjectId} className="btn-secondary">Study notes</Link>}
                 eyebrow="My subjects"
                 icon={FEATURE_ICONS.subjects}
                 hue="emerald"
