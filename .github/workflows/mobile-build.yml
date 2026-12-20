@@ -1,74 +1,140 @@
-name: Mobile build
-
-# Builds the phone app on Expo (EAS Build) for the Google Play Store: an
-# Android App Bundle (.aab) from the production profile, signed with the
-# app's Expo-managed key. Run it by hand: Actions → Mobile build → Run
-# workflow. With "Submit to Google Play" ticked, the finished build is
-# uploaded to Google Play's internal testing track (Expo Submit's default),
-# which needs a Google service account key assigned to the app on Expo.
-# Submit settings stay out of eas.json on purpose: eas.json is part of the
-# app's runtime fingerprint, and changing it would stop "Mobile update"
-# reaching the builds already installed.
-# Day-to-day changes go out with "Mobile update" instead; a new build is
-# only needed for the store or a native change.
-
+name: Android native test APK
 on:
-  workflow_dispatch:
-    inputs:
-      submit:
-        description: Submit to Google Play (internal testing)
-        type: boolean
-        default: false
-
-concurrency:
-  group: mobile-build
-  cancel-in-progress: false
-
+  push:
+    branches: ['release/skulbase-google-native-test-01']
+    paths: ['.github/workflows/mobile-build.yml']
 permissions:
   contents: read
-
 jobs:
-  build:
+  android:
+    if: github.ref == 'refs/heads/release/skulbase-google-native-test-01' && github.event.before == '20e7f0fb5bc391fe4bae566f8c24395482fb87eb'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: mobile
-    env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
     steps:
-      - name: Require the Expo token
-        working-directory: ${{ github.workspace }}
-        run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "::error::Add an EXPO_TOKEN repository secret (expo.dev → Account settings → Access tokens)."
-            exit 1
-          fi
-
       - uses: actions/checkout@v4
-
+        with:
+          ref: 20e7f0fb5bc391fe4bae566f8c24395482fb87eb
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-
       - uses: expo/expo-github-action@v8
         with:
-          eas-version: latest
+          eas-version: 28.5.0
           token: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Install dependencies
-        run: npm ci
-
-      # A broken build costs a build slot and a wait, so it must at least compile.
-      - name: Typecheck
-        run: npx tsc --noEmit
-
-      # Queued on Expo; the link to follow it is printed below and on expo.dev.
-      - name: Build for Google Play
+      - name: Confirm preview APK configuration and run sign-in tests
         run: |
-          if [ "${{ inputs.submit }}" = "true" ]; then
-            eas build --platform android --profile production --non-interactive --no-wait --auto-submit
-          else
-            eas build --platform android --profile production --non-interactive --no-wait
+          set -euo pipefail
+          node -e "const p=require('./eas.json').build.preview; if(p.android.buildType!=='apk'||p.channel!=='preview'||p.distribution!=='internal'||p.environment!=='preview')process.exit(1)"
+          npm ci
+          npx tsc --noEmit
+          node --experimental-strip-types --test ../tests/native-google.test.mjs ../tests/google-session.test.mjs ../tests/google-registration.test.mjs ../tests/sign-in-recovery.test.mjs
+          node node_modules/expo/bin/autolinking resolve --platform android --json | jq -e '.modules | any(.packageName=="@clerk/expo-google-signin")'
+      - name: Verify Android project, distribution and signing certificate
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          node <<'JS'
+          const project = require('./app.json').expo;
+          const assert = require('node:assert/strict');
+          assert.equal(project.extra.eas.projectId,'2de9e93f-553d-4b0a-9988-100e744aad0a');
+          assert.equal(project.android.package,'com.skulbase.app');
+          (async () => {
+            const query = `query SkulbasePublicCertificate {
+              app { byFullName(fullName: "@alexotis-team/report-card-mobile") {
+                id internalDistributionBuildPrivacy
+                androidAppCredentials(filter:{applicationIdentifier:"com.skulbase.app"}) {
+                  applicationIdentifier androidAppBuildCredentialsList {
+                    isDefault androidKeystore { sha1CertificateFingerprint }
+                  }
+                }
+              } }
+            }`;
+            const res = await fetch('https://api.expo.dev/graphql', { method:'POST', headers:{
+              'Content-Type':'application/json', Authorization:'Bearer '+process.env.EXPO_TOKEN
+            }, body:JSON.stringify({query}) });
+            const json = await res.json();
+            const app = json.data?.app?.byFullName;
+            if (!app) throw Error('Project query failed '+res.status);
+            assert.equal(app.id,project.extra.eas.projectId);
+            console.log('Distribution setting:',app.internalDistributionBuildPrivacy);
+            const defaults = app.androidAppCredentials.filter(a=>a.applicationIdentifier===project.android.package)
+              .flatMap(a=>a.androidAppBuildCredentialsList).filter(a=>a.isDefault);
+            assert.equal(defaults.length,1);
+            const sha1 = defaults[0].androidKeystore?.sha1CertificateFingerprint?.replaceAll(':','').toUpperCase();
+            assert.match(sha1,/^[0-9A-F]{40}$/);
+            assert.equal(sha1,'0AE87BDFDD16683762A182533962F9B2E00A810B');
+            console.log('APK certificate verified');
+          })().catch(e=>{console.error(e.message); process.exit(1)});
+          JS
+      - name: Check included Android build availability
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -eo pipefail
+          eas account:usage alexotis-team --json --non-interactive | node -e "
+            const x=JSON.parse(require('fs').readFileSync(0,'utf8'));
+            const slots=x.builds?.android?.plan;
+            console.log('Free Android slot:',/free/i.test(x.account?.plan) && !!slots && slots.limit>slots.used);
+            if(!/free/i.test(x.account?.plan)||!slots||!(slots.limit>slots.used))process.exit(1);
+          "
+      - name: Queue one internal Android APK with existing signing key
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$GITHUB_WORKSPACE/mobile"
+          unset GITHUB_STEP_SUMMARY
+          if ! eas build --platform android --profile preview --non-interactive --freeze-credentials --no-wait --json > "$RUNNER_TEMP/request.json" 2>"$RUNNER_TEMP/build.err"; then
+            grep -Ei 'failed|error|must|required|credentials|not available|missing|not installed' "$RUNNER_TEMP/build.err" | grep -Eiv 'https?:|token|secret|password|bearer|\.apk|[a-z0-9]{25}' | cut -c1-120 | tail -6 || true
+            exit 1
           fi
+          id=$(jq -er '.[0].id' "$RUNNER_TEMP/request.json")
+          echo "Build accepted"
+          echo "$id" > "$RUNNER_TEMP/build-id"
+          echo "Reference: $(printf %s "$id" | openssl pkeyutl -encrypt -pubin -inkey <(echo 'MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvpEunPTGctSygJUcejTR5U5r3V/4WPNSLkz7TZcNBYyL96tNoKtx0jk9BprSUQ11QTAOn3jvoGEbFySLFXuKeilFYRT9g9cyxsJls1w4Mr1dPoVD4kPGwyNWkY2Ems6h2xbu+fZ3qpKkiYb5sUDgEmPwqpLwZCVWyJ8LwmEYH6rHsagn1R0Zu2pN3m47IeMcLG15OMaMc7o5ZbC4SZc2xzEQ3h3ejuRJMsW+asR+uzz7P6cK/KTNR8Qf3d3fNvv3aXYbLI4B56UlgPnusypRRcz1bElQNED57ZUHO6qrLg+zq/l46+xTCmeL6ao/byr0V3WkAkecgGGaFkXonsIMoJP/92aCZ/j84squxsfiGVTPGNUfTy/ne7rkhIj3jbbi9qNmQv8g7wrl0QJIX38NAItGmsj7Rjac8qhCe2RxqvyZXhl3S3vZoLuhrLK06FbbZuDUMLYDa+fyftu4XDyErHP16apjv51XuhNzf98jV8mvCPOmWXkz2PZgXqx0V4sHAgMBAAE=' | base64 -d) -keyform DER -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | base64 -w0)"
+      - name: Verify Expo build completion
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          id=$(cat "$RUNNER_TEMP/build-id")
+          for attempt in {1..90}; do
+            if eas build:view "$id" --json >"$RUNNER_TEMP/build.json" 2>"$RUNNER_TEMP/view.err"; then
+              status=$(jq -r '.status' "$RUNNER_TEMP/build.json")
+              case "$status" in
+                FINISHED) echo 'Android build finished'; exit 0;;
+                ERRORED|CANCELED|PENDING_CANCEL|FAILED)
+                  jq -r '.error.errorCode // "Failed"' "$RUNNER_TEMP/build.json" | grep -E '^[a-zA-Z_0-9]{1,80}$' || true
+                  exit 1;;
+                *) echo 'Waiting for Expo';;
+              esac
+            fi
+            sleep 30
+          done
+          exit 1
+      - name: Verify Android artifact and certificate
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          url=$(jq -er '.artifacts.applicationArchiveUrl // .artifacts.buildUrl' build.json)
+          case "$url" in
+            https://expo.dev/artifacts/*|https://expo.io/artifacts/*|https://*.expo.dev/*|https://*.expo.io/*) ;;
+            *) echo "Review artifact host"; exit 1;;
+          esac
+          echo "Install: $(printf %s "$url" | openssl pkeyutl -encrypt -pubin -inkey <(echo 'MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvpEunPTGctSygJUcejTR5U5r3V/4WPNSLkz7TZcNBYyL96tNoKtx0jk9BprSUQ11QTAOn3jvoGEbFySLFXuKeilFYRT9g9cyxsJls1w4Mr1dPoVD4kPGwyNWkY2Ems6h2xbu+fZ3qpKkiYb5sUDgEmPwqpLwZCVWyJ8LwmEYH6rHsagn1R0Zu2pN3m47IeMcLG15OMaMc7o5ZbC4SZc2xzEQ3h3ejuRJMsW+asR+uzz7P6cK/KTNR8Qf3d3fNvv3aXYbLI4B56UlgPnusypRRcz1bElQNED57ZUHO6qrLg+zq/l46+xTCmeL6ao/byr0V3WkAkecgGGaFkXonsIMoJP/92aCZ/j84squxsfiGVTPGNUfTy/ne7rkhIj3jbbi9qNmQv8g7wrl0QJIX38NAItGmsj7Rjac8qhCe2RxqvyZXhl3S3vZoLuhrLK06FbbZuDUMLYDa+fyftu4XDyErHP16apjv51XuhNzf98jV8mvCPOmWXkz2PZgXqx0V4sHAgMBAAE=' | base64 -d) -keyform DER -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | base64 -w0)"
+          curl --proto '=https' --proto-redir '=https' -fsL --retry 2 "$url" -o skulbase.apk
+          apktools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          "$apktools/apksigner" verify --print-certs skulbase.apk > cert.txt
+          grep -iq 'certificate SHA-1 digest: 0ae87bdfdd16683762a182533962f9b2e00a810b' cert.txt
+          "$apktools/aapt" dump badging skulbase.apk > package.txt
+          grep -q "^package: name='com.skulbase.app'" package.txt
+          unzip -p skulbase.apk 'classes*.dex' | grep -aF 'ClerkGoogleSignIn' > /dev/null
+          unzip -p skulbase.apk assets/index.android.bundle | grep -aF 'presentExplicitSignIn' > /dev/null
+          echo "Verified APK signing certificate, package and picker"
+          sha256sum skulbase.apk
