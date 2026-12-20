@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { Platform } from 'react-native';
 import { useSignIn } from '@clerk/clerk-expo';
 import * as WebBrowser from 'expo-web-browser';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -10,6 +11,8 @@ import {
     AuthDivider, AuthError, AuthField, AuthFootnote, AuthLink, AuthPrimaryButton, AuthShell, AuthStack, GoogleButton, Wordmark,
 } from '@/components/auth/AuthShell';
 import { VerificationCodeStep } from '@/components/auth/VerificationCodeStep';
+import { GoogleRecovery } from '@/components/auth/GoogleRecovery';
+import { recoveryEmail } from '@/lib/signInRecovery';
 import { Notice } from '@/components/ui';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -71,6 +74,12 @@ export default function SignInScreen() {
 
     const canSubmit = isLoaded && identifier.trim().length > 0 && password.length > 0;
 
+    if (Platform.OS === 'android' && googleHelp && !verification.pending) {
+        return <GoogleRecovery initialEmail={recoveryEmail(identifier) ?? ''} google={google} ready={isLoaded}
+            sendEmail={verification.signInByEmail}
+            onBack={() => { google.clearError(); setGoogleHelp(false); }} />;
+    }
+
     return (
         <AuthShell
             title={verification.pending ? 'Check your inbox' : 'Welcome back'}
@@ -94,7 +103,7 @@ export default function SignInScreen() {
             ) : (
                 <AuthStack>
                     {created ? <Notice tone="success" message="Account created! Sign in with your credentials." /> : null}
-                    <AuthError message={error ?? google.error} />
+                    <AuthError message={error} />
                     <AuthField
                         label="Email or username"
                         value={identifier}
@@ -121,6 +130,7 @@ export default function SignInScreen() {
                     />
                     <AuthPrimaryButton label="Sign In" icon={LogIn} onPress={() => void handleSignIn()} loading={loading} disabled={!canSubmit || google.loading} />
                     <AuthDivider />
+                    <AuthError message={google.error} />
                     <GoogleButton onPress={() => { setError(null); void google.start(); }} loading={google.loading} disabled={!isLoaded || loading} />
                     {!google.loading && !loading && (
                         <AuthFootnote>
@@ -128,7 +138,8 @@ export default function SignInScreen() {
                                 <>If Google asks again, choose “Try another way” if offered. If codes stop arriving, pause requests. You can also sign in with your Skulbase password or{' '}
                                     <AuthLink label="set one using your account email" onPress={recover} />.</>
                             ) : (
-                                <AuthLink label="Trouble verifying with Google?" onPress={() => setGoogleHelp(true)} />
+                                <AuthLink label={Platform.OS === 'android' ? 'Google stuck? Try another way' : 'Trouble verifying with Google?'}
+                                    onPress={() => { setError(null); google.clearError(); setGoogleHelp(true); }} />
                             )}
                         </AuthFootnote>
                     )}
