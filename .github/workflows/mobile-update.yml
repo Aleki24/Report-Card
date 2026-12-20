@@ -2,7 +2,9 @@ name: Mobile update
 
 # Single Android preview release for reviewed PR 307. The source checkout is pinned.
 on:
-  workflow_dispatch:
+  push:
+    branches: ['release/android-preview-ota-307']
+    paths: ['.github/workflows/mobile-update.yml']
 
 # One publish at a time, in order; a second run waits rather than racing.
 concurrency:
@@ -14,7 +16,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/release/android-preview-ota-307'
+    if: github.ref == 'refs/heads/release/android-preview-ota-307' && github.event.before == 'fa0a0aaa2eab3ee2bfeccef1a6658d20de2b18e9'
     runs-on: ubuntu-latest
     defaults:
       run:
