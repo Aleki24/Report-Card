@@ -1,14 +1,16 @@
+import { NoteBody, StudyDownloads } from './NoteBody';
 import React, { useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { ArrowLeft, BookOpen, ChevronRight, Pencil } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { fonts, makeStyles, useTheme } from '@/lib/theme';
-import { Button, ButtonRow, ErrorBanner, Screen } from '@/components/ui';
+import { Button, ButtonRow, ChipSelect, ErrorBanner, Screen } from '@/components/ui';
 import {
     COVERS,
     audienceLabel,
     chapterLabel,
+    subCount,
     coverLines,
     type Book,
     type Detail,
@@ -57,19 +59,27 @@ export function ResourceReader({
 }) {
     const styles = useStyles();
     const { colors } = useTheme();
+    const [topic, pick] = useState(0);
     const [part, read] = useState<number | null>(null);
     const [font, size] = useState(18);
     const theme = COVERS[book.cover];
     const chapter = part === null ? null : book.chapters[part];
+    const topics = chapter?.subStrands ?? [];
+    const selected = topics[topic];
+    const more = topic + 1 < topics.length;
+    const body = [topic === 0 && chapter?.body, selected && '## ' + selected.title, selected?.body]
+        .filter(Boolean)
+        .join('\n\n');
     const start = book.progress && !book.progress.finished ? book.progress.chapter : 0;
     function turn(chapter: number, finished = false) {
+        pick(0);
         read(finished ? null : chapter);
         if (!edit) save({ chapter, finished });
     }
     const back = () => (part !== null ? read(null) : close());
     return (
         <Modal visible onRequestClose={back} animationType="slide">
-            <Screen key={part ?? 'contents'}>
+            <Screen key={part === null ? 'contents' : part + '-' + topic}>
                 <View style={styles.bar}>
                     <Button
                         variant="secondary"
@@ -96,7 +106,7 @@ export function ResourceReader({
                             />
                         </View>
                     ) : edit ? (
-                        <Button label="Edit notes" icon={Pencil} size="sm" onPress={edit} />
+                        <Button label="Manage book" icon={Pencil} size="sm" onPress={edit} />
                     ) : null}
                 </View>
                 {!!error && <ErrorBanner message={error} />}
@@ -116,36 +126,35 @@ export function ResourceReader({
                         <Text style={styles.title} accessibilityRole="header">
                             {chapter.title}
                         </Text>
-                        {chapter.body
-                            .split(/\n+/)
-                            .filter(Boolean)
-                            .map((line, i) => {
-                                const heading = line.startsWith('## ');
-                                const callout = line.startsWith('> ');
-                                return (
-                                    <Text
-                                        key={i}
-                                        selectable
-                                        accessibilityRole={heading ? 'header' : undefined}
-                                        style={[
-                                            styles.body,
-                                            {
-                                                fontSize: heading ? font + 3 : font,
-                                                lineHeight: Math.ceil(font * 1.7),
-                                            },
-                                            heading && styles.heading,
-                                            callout && styles.callout,
-                                        ]}
-                                    >
-                                        {line.slice(heading ? 3 : callout ? 2 : 0)}
-                                    </Text>
-                                );
-                            })}
+                        {!!topics.length && (
+                            <ChipSelect
+                                label="Sub-strand"
+                                layout="picker"
+                                value={String(topic)}
+                                options={topics.map((s, j) => ({
+                                    value: String(j),
+                                    label: part + 1 + '.' + (j + 1) + ' ' + s.title,
+                                }))}
+                                onChange={(j) => pick(Number(j))}
+                            />
+                        )}
+                        <NoteBody body={body} font={font} />
+                        <StudyDownloads
+                            book={book.id}
+                            owner={!!edit}
+                            files={[...(topic === 0 ? (chapter.files ?? []) : []), ...(selected?.files ?? [])]}
+                        />
                         <ButtonRow>
-                            {!!part && (
-                                <Button label="Previous" variant="secondary" onPress={() => turn(part - 1)} />
+                            {(!!part || !!topic) && (
+                                <Button
+                                    label="Previous"
+                                    variant="secondary"
+                                    onPress={() => (topic ? pick(topic - 1) : turn(part - 1))}
+                                />
                             )}
-                            {part === book.chapter_count - 1 ? (
+                            {more ? (
+                                <Button label="Next sub-strand" onPress={() => pick(topic + 1)} />
+                            ) : part === book.chapter_count - 1 ? (
                                 <Button label="Finish reading" onPress={() => turn(part, true)} />
                             ) : (
                                 <Button label="Next chapter" onPress={() => turn(part + 1)} />
@@ -190,7 +199,12 @@ export function ResourceReader({
                                     onPress={() => turn(i)}
                                 >
                                     <Text style={styles.meta}>{String(i + 1).padStart(2, '0')}</Text>
-                                    <Text style={styles.chapter}>{c.title}</Text>
+                                    <Text style={styles.chapter}>
+                                        {c.title}
+                                        {!!c.subStrands?.length && (
+                                            <Text style={styles.meta}>{'\n' + subCount(c)}</Text>
+                                        )}
+                                    </Text>
                                     {book.progress?.chapter === i && !book.progress.finished && (
                                         <Text style={styles.meta}>Resume</Text>
                                     )}
@@ -241,16 +255,7 @@ const useStyles = makeStyles((colors) => ({
         letterSpacing: -0.5,
         color: colors.foreground,
     },
-    body: { fontFamily: fonts.regular, color: colors.foreground },
     heading: { fontFamily: fonts.bold },
-    callout: {
-        padding: 16,
-        borderLeftWidth: 4,
-        borderColor: colors.primary,
-        backgroundColor: colors.primarySoft,
-        borderRadius: 8,
-        fontFamily: fonts.medium,
-    },
     hero: { alignItems: 'center', padding: 20, borderRadius: 24, gap: 12 },
     preview: { width: 144, borderWidth: 1, borderRadius: 16, borderColor: '#ffffff44' },
     summary: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 23 },

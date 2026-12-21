@@ -11,6 +11,12 @@ import { SCHOOL_SUBJECT_VIEW } from '@/lib/school-subjects';
 import {
     canReadSharedNote,
     draftError,
+    legacyChapter,
+    studyFiles,
+    studyFileKind,
+    STUDY_FILE_TYPES,
+    STUDY_FILE_LIMIT,
+    type StudyFile,
     type Book,
     type Catalogue,
     type Chapter,
@@ -51,6 +57,7 @@ export async function catalogue(db: Db): Promise<Catalogue> {
     }
     for (const o of offerings) linked.get(o.school_id)?.subjects.push(o.id);
     return {
+        supportsSubStrands: true,
         schools: [...linked.values()],
         subjects: subjects.map(({ id, name, code }) => ({ id, name, code })),
         grades: grades.map((g) => {
@@ -141,7 +148,7 @@ export async function reader(db: Db): Promise<Reader> {
 
 const fields =
     'id,subject_id,grade_id,pathway,title,summary,cover,published,revision,chapter_count,subjects(name),grades(name_display)';
-export async function getBooks(db: Db, current: Reader | null, id: string | null) {
+export async function getBooks(db: Db, current: Reader | null, id: string | null, outline = false) {
     if (id !== null && !isUuid(id)) throw missing();
     // An inner join restricts rows to this school before filtering the class and subject.
     // Never include other schools' grants in reader responses. Fetch text only on open.
@@ -166,6 +173,7 @@ export async function getBooks(db: Db, current: Reader | null, id: string | null
         .filter((b) => !current || canReadSharedNote(b, current))
         .map(({ study_note_schools, subjects, grades, ...b }) => ({
             ...b,
+            ...(!outline && b.chapters ? { chapters: b.chapters.map(legacyChapter) } : {}),
             subject: subjects.name,
             grade: grades.name_display,
             ...(current ? {} : { schools: study_note_schools.map((s) => s.school_id) }),
@@ -189,6 +197,22 @@ export async function getBooks(db: Db, current: Reader | null, id: string | null
             : b;
     });
 }
+const fileSchema = z
+    .object({
+        id: z.string().uuid(),
+        extension: z.enum(['pdf', 'jpg', 'png']),
+        name: z
+            .string()
+            .max(100)
+            .regex(/^[a-zA-Z0-9 _-]+\.(?:jpg|pdf|png)$/),
+        size: z.number().int().min(1).max(STUDY_FILE_LIMIT),
+    })
+    .refine((f) => f.name.endsWith('.' + f.extension));
+const section = z.object({
+    files: z.array(fileSchema).max(5).optional(),
+    title: z.string().trim().min(1).max(140),
+    body: z.string().trim().max(40000),
+});
 const input = z.object({
     id: z.string().uuid().optional(),
     revision: z.number().int().positive().optional(),
@@ -201,7 +225,7 @@ const input = z.object({
     pathway: z.enum(['STEM', 'SOCIAL_SCIENCES', 'ARTS_SPORTS']).nullable(),
     schools: z.array(z.string().uuid()).max(5000),
     chapters: z
-        .array(z.object({ title: z.string().trim().min(1).max(140), body: z.string().trim().max(40000) }))
+        .array(section.extend({ subStrands: z.array(section).max(60).optional() }))
         .min(1)
         .max(60),
 });
@@ -211,6 +235,19 @@ export async function saveBook(db: Db, editor: string, raw: unknown) {
     const draft: Draft = parsed.data;
     const issue = draftError(draft, await catalogue(db));
     if (issue) throw new HttpError(400, issue);
+    // An older editor only saw a flattened copy. Never overwrite an outline
+    // with that copy. The RPC still compares the revision on every update.
+    if (draft.id && !draft.chapters.some((c) => c.subStrands)) {
+        const { data: existing, error: lookupError } = await db
+            .from('study_notes')
+            .select('chapters')
+            .eq('id', draft.id)
+            .maybeSingle();
+        if (lookupError) throw lookupError;
+        if ((existing?.chapters as Chapter[] | undefined)?.some((c) => c.subStrands?.length || c.files?.length))
+            throw new HttpError(409, 'Open this book in the updated app to edit its sub-strands.');
+    }
+    await checkFiles(db, draft);
     const { data, error } = await db.rpc('save_study_note', { p_note: draft, p_editor: editor });
     if (error?.code === '40001')
         throw new HttpError(409, 'A newer version exists. Reopen these notes to edit the latest version.');
@@ -255,4 +292,105 @@ export async function recordReading(db: Db, current: Reader, raw: unknown) {
     );
     if (saved.error) throw saved.error;
     return { chapter, finished };
+}
+
+const bucket = 'study-note-files';
+const objectName = (file: StudyFile) => file.id + '.' + file.extension;
+
+export async function uploadStudyFile(db: Db, request: Request) {
+    const book = new URL(request.url).searchParams.get('book');
+    if (!book || !isUuid(book)) throw missing();
+    const { data, error } = await db.from('study_notes').select('id').eq('id', book).maybeSingle();
+    if (error) throw error;
+    if (!data) throw missing();
+    if (Number(request.headers.get('content-length')) > STUDY_FILE_LIMIT + 65536)
+        throw new HttpError(413, 'Choose a file up to 3 MB.');
+    const form = await request.formData().catch(() => null);
+    const part = form?.get('file');
+    if (!part || typeof part === 'string' || !part.size || part.size > STUDY_FILE_LIMIT)
+        throw new HttpError(400, 'Choose a PDF, JPG or PNG up to 3 MB.');
+    const bytes = new Uint8Array(await part.arrayBuffer());
+    const extension = studyFileKind(bytes);
+    if (!extension) throw new HttpError(400, 'Choose a PDF, JPG or PNG file.');
+    const base =
+        part.name
+            .replace(/\.[^.]*$/, '')
+            .replace(/[^a-z0-9 _-]/gi, '')
+            .trim()
+            .slice(0, 90) || 'Study notes';
+    const file: StudyFile = {
+        id: crypto.randomUUID(),
+        extension,
+        name: base + '.' + extension,
+        size: bytes.length,
+    };
+    const uploaded = await db.storage
+        .from(bucket)
+        .upload(book + '/' + objectName(file), bytes, { contentType: STUDY_FILE_TYPES[extension], upsert: false });
+    if (uploaded.error) throw uploaded.error;
+    return libraryResponse(file);
+}
+
+// Every download checks the current grant, class, subject and pathway and
+// matches the file against the current revision. No persistent storage URL.
+export async function downloadStudyFile(db: Db, current: Reader | null, request: Request) {
+    const params = new URL(request.url).searchParams;
+    const book = params.get('book'),
+        id = params.get('file');
+    if (!book || !id || !isUuid(book) || !isUuid(id)) throw missing();
+    const [detail] = await getBooks(db, current, book, true);
+    let file = studyFiles(detail.chapters ?? []).find((f) => f.id === id);
+    // Only a verified platform owner can preview an upload before saving.
+    if (!current && !file) {
+        const staged = fileSchema.safeParse({
+            id,
+            extension: params.get('type'),
+            name: params.get('name'),
+            size: Number(params.get('size')),
+        });
+        if (staged.success) file = staged.data;
+    }
+    if (!file) throw missing();
+    const { data, error } = await db.storage.from(bucket).download(book + '/' + objectName(file));
+    if (error || !data) throw missing();
+    const bytes = new Uint8Array(await data.arrayBuffer());
+    if (bytes.length !== file.size || studyFileKind(bytes) !== file.extension) throw missing();
+    return new NextResponse(Buffer.from(bytes), {
+        headers: {
+            'Content-Type': STUDY_FILE_TYPES[file.extension],
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': "default-src 'none'; sandbox",
+            'Content-Disposition': 'attachment; filename="' + file.name + '"',
+            'Cache-Control': 'private, no-store',
+        },
+    });
+}
+
+async function checkFiles(db: Db, draft: Draft) {
+    const files = studyFiles(draft.chapters);
+    if (!files.length) return;
+    if (!draft.id) throw new HttpError(400, 'Create your book before attaching files.');
+    // Only files uploaded inside this book can be linked. Check in batches
+    // so a pasted id cannot expose an object from another book.
+    const bucketRef = db.storage.from(bucket);
+    const pending = new Map(files.map((file) => [objectName(file), file]));
+    for (let offset = 0; pending.size; offset += 100) {
+        const { data, error } = await bucketRef.list(draft.id, {
+            limit: 100,
+            offset,
+            sortBy: { column: 'name', order: 'asc' },
+        });
+        if (error) throw error;
+        for (const obj of data) {
+            const file = pending.get(obj.name);
+            if (
+                file &&
+                Number(obj.metadata?.size) === file.size &&
+                obj.metadata?.mimetype === STUDY_FILE_TYPES[file.extension]
+            )
+                pending.delete(obj.name);
+        }
+        if (data.length < 100) break;
+    }
+    if (pending.size) throw new HttpError(400, 'An attachment is unavailable. Remove it and attach it again.');
 }

@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    noteBlocks,
+    formatLines,
+    studyFileKind,
+    studyFiles,
+    studyFileUrl,
+    bookWorkspace,
+    legacyChapter,
+    populateSubStrands,
     allowedBook,
     canReadSharedNote,
     audienceLabel,
@@ -151,4 +159,108 @@ test('subject shelves use identifiers even for identical names and search the su
     assert.deepEqual(shelves(books, 'traits', 'bio'), [[book]]);
     assert.equal(audienceLabel(book), 'Grade 11 · STEM');
     assert.equal(chapterLabel(1), '1 chapter');
+});
+
+const outlineCatalogue = { ...catalogue, supportsSubStrands: true };
+
+test('a list fills only the selected strand, preserves existing notes and ignores duplicate names', () => {
+    const items = [{ title: 'Nucleus', body: 'DNA' }];
+    const additions = populateSubStrands(items, '  nucleus\r\nCell membrane\nCELL   membrane\n\n Cytoplasm  ');
+    assert.deepEqual(additions, [
+        ...items,
+        { title: 'Cell membrane', body: '' },
+        { title: 'Cytoplasm', body: '' },
+    ]);
+    assert.throws(() => populateSubStrands(items, 'Nucleus'), /new/);
+    assert.throws(
+        () => populateSubStrands(items, Array.from({ length: 60 }, (_, i) => String(i)).join('\n')),
+        /60/,
+    );
+    assert.equal(items.length, 1);
+});
+
+test('book outline moves, edits and removes only the selected item and keeps nested notes intact', () => {
+    let chapters = book.chapters,
+        index = 1,
+        sub = null;
+    const room = () =>
+        bookWorkspace(
+            chapters,
+            index,
+            sub,
+            (cs) => (chapters = cs),
+            (i, s) => {
+                index = i;
+                sub = s;
+            },
+        );
+    room().addTopics('Replication\nTranscription');
+    assert.equal(sub, 0);
+    room().write({ body: 'DNA copies.' });
+    room().move(1);
+    assert.equal(sub, 1);
+    assert.equal(room().active.body, 'DNA copies.');
+    sub = null;
+    room().move(-1);
+    assert.equal(index, 0);
+    assert.equal(chapters[0].subStrands[1].body, 'DNA copies.');
+    assert.equal(chapters[1], book.chapters[0]);
+    sub = 0;
+    room().remove();
+    assert.equal(chapters[0].subStrands.length, 1);
+    assert.equal(chapters[0].subStrands[0].title, 'Replication');
+    room().addChapter();
+    assert.equal(index, 2);
+    room().write({ title: 'Variation' });
+    assert.equal(chapters[2].title, 'Variation');
+    room().remove();
+    room().remove();
+    room().remove();
+    assert.equal(chapters.length, 1);
+    assert.equal(book.chapters.length, 2);
+});
+
+test('empty named sections can stay private and publishing requires every sub-strand to have notes', () => {
+    const chapter = { title: 'Cells', body: '', subStrands: [{ title: 'Nucleus', body: '' }] };
+    const draft = { ...book, chapters: [chapter] };
+    assert.equal(draftError({ ...draft, published: false }, outlineCatalogue), null);
+    assert.match(draftError(draft, outlineCatalogue), /sub-strand 1/);
+    chapter.subStrands[0].body = 'Stores genetic material.';
+    assert.equal(draftError(draft, outlineCatalogue), null);
+    assert.match(draftError(draft, catalogue), /Refresh/);
+    assert.deepEqual(legacyChapter(chapter), { title: 'Cells', body: '## Nucleus\nStores genetic material.' });
+    assert.deepEqual(legacyChapter(book.chapters[0]), book.chapters[0]);
+    chapter.subStrands.push({ title: ' nucleus ', body: 'More' });
+    assert.match(draftError(draft, outlineCatalogue), /different title/);
+    chapter.subStrands = Array.from({ length: 7 }, (_, i) => ({ title: String(i), body: 'a'.repeat(39000) }));
+    assert.match(draftError(draft, outlineCatalogue), /250,000/);
+});
+test('formatting selected lines keeps the surrounding notes and the reader recognises each section', () => {
+    const source = 'Intro\nCell\nTissue\nEnd';
+    const numbered = formatLines(source, 6, 17, '1. ');
+    assert.equal(numbered.body, 'Intro\n1. Cell\n2. Tissue\nEnd');
+    const body = formatLines(numbered.body, 6, 6, '## ').body;
+    assert.equal(body, 'Intro\n## Cell\n2. Tissue\nEnd');
+    assert.deepEqual(
+        noteBlocks(body + '\n### Read\n> Check\n- One\n<script>').map((b) => b.kind),
+        ['paragraph', 'heading', 'number', 'paragraph', 'subheading', 'key', 'bullet', 'paragraph'],
+    );
+});
+test('book attachments stay with their section and resolve through the authenticated reader route', () => {
+    const image = { id: 'img', name: 'Diagram.png', extension: 'png', size: 245 };
+    const pdf = { id: 'doc', name: 'Practice.pdf', extension: 'pdf', size: 576 };
+    const chapters = [
+        {
+            title: 'Cells',
+            body: 'Intro',
+            files: [image],
+            subStrands: [{ title: 'Revision', body: 'Try it', files: [pdf] }],
+        },
+    ];
+    assert.deepEqual(studyFiles(chapters), [image, pdf]);
+    assert.equal(studyFileUrl(false, 'id', pdf), '/api/school/resources/files?book=id&file=doc');
+    assert.equal(studyFileKind(new TextEncoder().encode('<html>')), null);
+    assert.equal(studyFileKind(new TextEncoder().encode('%PDF-1.7')), 'pdf');
+    assert.equal(studyFileKind(Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10])), 'png');
+    assert.equal(studyFileKind(Uint8Array.from([255, 216, 255])), 'jpg');
 });

@@ -13,6 +13,7 @@ import {
     Search,
 } from 'lucide-react';
 import PageHeader from '@/components/dashboard/PageHeader';
+import { NoteBody, StudyDownloads } from './NoteBody';
 import { ResourceEditor } from './ResourceEditor';
 import {
     COVERS,
@@ -20,6 +21,7 @@ import {
     audienceLabel,
     blankDraft,
     chapterLabel,
+    subCount,
     editDraft,
     libraryUrl,
     shelves,
@@ -85,6 +87,7 @@ export default function ResourceLibrary({
     const [error, warn] = useState('');
     const [notice, notify] = useState('');
     const [detail, open] = useState<Detail>();
+    const [topic, pick] = useState(0);
     const [part, read] = useState<number | null>(null);
     const [font, size] = useState(18);
     const [draft, edit] = useState<Draft>();
@@ -130,7 +133,7 @@ export default function ResourceLibrary({
         notify('');
         try {
             await queue.current;
-            const data = await request<Detail>(url + '?id=' + book.id);
+            const data = await request<Detail>(url + '?id=' + book.id + '&outline=1');
             open(data);
             read(null);
             top();
@@ -142,6 +145,7 @@ export default function ResourceLibrary({
     };
     function turn(index: number, finished = false) {
         if (!detail) return;
+        pick(0);
         read(finished ? null : index);
         top();
         warn('');
@@ -160,16 +164,25 @@ export default function ResourceLibrary({
             .catch(() => warn('Your place could not be saved. Refresh the library to check for updates.'));
     }
     const save = async (next: Draft) => {
-        await request(url, next);
-        goBack();
+        const { id } = await request<{ id: string }>(url, next);
         choose('');
         search('');
         expand(false);
         notify(next.published ? 'Notes published to the selected schools.' : 'Saved as a private draft.');
-        await load();
+        return id;
     };
     if (draft && library?.catalogue)
-        return <ResourceEditor initial={draft} catalogue={library.catalogue} save={save} close={goBack} />;
+        return (
+            <ResourceEditor
+                initial={draft}
+                catalogue={library.catalogue}
+                save={save}
+                close={() => {
+                    goBack();
+                    void load();
+                }}
+            />
+        );
     const alert = error && (
         <p role="alert" className="rounded-2xl border border-destructive/30 bg-card p-4 text-sm text-destructive">
             {error}
@@ -178,6 +191,12 @@ export default function ResourceLibrary({
     if (detail) {
         const theme = COVERS[detail.cover];
         const chapter = part === null ? null : detail.chapters[part];
+        const topics = chapter?.subStrands ?? [];
+        const selected = topics[topic];
+        const more = topic + 1 < topics.length;
+        const body = [topic === 0 && chapter?.body, selected && '## ' + selected.title, selected?.body]
+            .filter(Boolean)
+            .join('\n\n');
         const resume = detail.progress && !detail.progress.finished ? detail.progress.chapter : 0;
         const last = part === detail.chapters.length - 1;
         return (
@@ -213,7 +232,7 @@ export default function ResourceLibrary({
                         owner && (
                             <button className="btn-primary" onClick={() => edit(editDraft(detail))}>
                                 <Pencil size={16} />
-                                Edit notes
+                                Manage book
                             </button>
                         )
                     )}
@@ -233,38 +252,56 @@ export default function ResourceLibrary({
                             </p>
                             <h1 className="mt-2 text-3xl font-bold tracking-tight">{chapter.title}</h1>
                         </header>
-                        <div className="space-y-4 font-normal leading-[1.8]" style={{ fontSize: font }}>
-                            {chapter.body
-                                .split(/\n+/)
-                                .filter(Boolean)
-                                .map((line, i) =>
-                                    line.startsWith('## ') ? (
-                                        <h2 key={i} className="pt-3 text-[1.2em] font-bold">
-                                            {line.slice(3)}
-                                        </h2>
-                                    ) : line.startsWith('> ') ? (
-                                        <blockquote
-                                            key={i}
-                                            className="rounded-r-xl border-l-4 border-primary bg-primary/5 p-4 font-medium"
-                                        >
-                                            {line.slice(2)}
-                                        </blockquote>
-                                    ) : (
-                                        <p className="whitespace-pre-wrap" key={i}>
-                                            {line}
-                                        </p>
-                                    ),
-                                )}
-                        </div>
+                        {!!topics.length && (
+                            <nav aria-label="Sub-strands" className="flex flex-wrap gap-2">
+                                {topics.map((s, j) => (
+                                    <button
+                                        key={j}
+                                        aria-pressed={j === topic}
+                                        className={
+                                            'min-h-11 max-w-full rounded-xl px-3 text-left text-sm font-semibold [overflow-wrap:anywhere] ' +
+                                            (j === topic ? 'bg-primary text-white' : 'bg-muted')
+                                        }
+                                        onClick={() => {
+                                            pick(j);
+                                            top();
+                                        }}
+                                    >
+                                        {part + 1}.{j + 1} {s.title}
+                                    </button>
+                                ))}
+                            </nav>
+                        )}
+                        <NoteBody body={body} font={font} />
+                        <StudyDownloads
+                            book={detail.id}
+                            owner={owner}
+                            files={[...(topic === 0 ? (chapter.files ?? []) : []), ...(selected?.files ?? [])]}
+                        />
                         <div className="flex flex-wrap justify-between gap-3 border-t border-border pt-5">
-                            <button className="btn-secondary" disabled={!part} onClick={() => turn(part - 1)}>
+                            <button
+                                className="btn-secondary"
+                                disabled={!part && !topic}
+                                onClick={() => {
+                                    if (topic) {
+                                        pick(topic - 1);
+                                        top();
+                                    } else turn(part - 1);
+                                }}
+                            >
                                 Previous
                             </button>
                             <button
                                 className="btn-primary"
-                                onClick={() => (last ? turn(part, true) : turn(part + 1))}
+                                onClick={() => {
+                                    if (more) {
+                                        pick(topic + 1);
+                                        top();
+                                    } else if (last) turn(part, true);
+                                    else turn(part + 1);
+                                }}
                             >
-                                {last ? 'Finish reading' : 'Next chapter'}
+                                {more ? 'Next sub-strand' : last ? 'Finish reading' : 'Next chapter'}
                                 <ArrowRight size={16} />
                             </button>
                         </div>
@@ -313,6 +350,11 @@ export default function ResourceLibrary({
                                     </span>
                                     <span className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">
                                         {ch.title}
+                                        {!!ch.subStrands?.length && (
+                                            <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                                                {subCount(ch)}
+                                            </span>
+                                        )}
                                     </span>
                                     {detail.progress &&
                                         !detail.progress.finished &&
@@ -359,7 +401,7 @@ export default function ResourceLibrary({
                             }}
                         >
                             <Plus size={16} />
-                            New notes
+                            New book
                         </button>
                     )
                 }
