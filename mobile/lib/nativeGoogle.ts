@@ -45,6 +45,28 @@ export async function pickGoogleAccount(picker: GooglePicker): Promise<string | 
 }
 
 /**
+ * A completed exchange can clear the temporary sign-in or sign-up from
+ * client before create() returns. Only the session issued to THIS call
+ * can take its place. A competing attempt or a previously stored session
+ * is never a substitute. Activation still verifies the ID after setActive.
+ */
+export function completedOnDevice(
+    clerk: Clerk,
+    before: ReadonlySet<string>,
+    result: { id?: string | null; status: string | null; createdSessionId: string | null },
+    kind: 'signIn' | 'signUp',
+): boolean {
+    const id = result.createdSessionId;
+    const client = clerk.client;
+    if (!client || result.status !== 'complete' || !id || before.has(id)) return false;
+    const current = client[kind]?.id;
+    if (current && current !== result.id) return false;
+    const selected = clerk.session;
+    const match = selected ?? client.sessions?.find(s => s.id === id);
+    return !!match && match.id === id && (match.status === 'active' || match.status === 'pending');
+}
+
+/**
  * Follow Clerk's native Google strategy using the same client and secure cache
  * as passwords, school invitations and the existing browser recovery flow.
  * No stale sign-up resource can supply a session for a different attempt.
@@ -58,6 +80,7 @@ export async function exchangeGoogleToken(
     const client = clerk.client;
     if (!client || clerk.session || !token) throw new Error('Sign-in isn’t ready. (G-READY)');
     const clientId = client.id;
+    const before = new Set((client.sessions ?? []).map(s => s.id));
     const ensureCurrent = (attemptId?: string | null) => {
         if (clerk.session || !clerk.client || (clientId && clerk.client.id !== clientId)
             || (attemptId && clerk.client.signIn.id !== attemptId)) {
@@ -69,6 +92,14 @@ export async function exchangeGoogleToken(
         native: true as const, authSessionResult: null,
         setActive: (params: Parameters<Clerk['setActive']>[0]) => clerk.setActive(params),
     };
+    const checkRegistration = (signUp: typeof client.signUp) => {
+        if (completedOnDevice(clerk, before, signUp, 'signUp')) return;
+        ensureCurrent();
+        if ((signUp.id && clerk.client?.signUp.id !== signUp.id)
+            || (signUp.createdSessionId && before.has(signUp.createdSessionId))) {
+            throw new Error('This sign-in is no longer current. (G-EXPIRED)');
+        }
+    };
     let signIn;
     try {
         signIn = await limit(client.signIn.create(auth), 30_000);
@@ -76,17 +107,23 @@ export async function exchangeGoogleToken(
         if (!isUnregistered(err)) throw err;
         ensureCurrent();
         const signUp = await limit(client.signUp.create(auth), 30_000);
-        ensureCurrent();
-        if (signUp.id && clerk.client?.signUp.id !== signUp.id) throw new Error('This sign-in is no longer current. (G-EXPIRED)');
-        return { ...common, signUp, createdSessionId: signUp.createdSessionId };
+        checkRegistration(signUp);
+        return { ...common, signUp, createdSessionId: signUp.status === 'complete' ? signUp.createdSessionId : null };
     }
-    if (!signIn.id) throw new Error('This sign-in is no longer current. (G-EXPIRED)');
-    ensureCurrent(signIn.id);
+    if (completedOnDevice(clerk, before, signIn, 'signIn')) {
+        return { ...common, signIn, createdSessionId: signIn.createdSessionId };
+    }
+    if (!signIn.id || (signIn.createdSessionId && before.has(signIn.createdSessionId))) {
+        throw new Error('This sign-in is no longer current. (G-EXPIRED)');
+    }
+    // When the session list also lags behind, activateClerkSession reloads
+    // once and looks up only the exact completed result on this client.
+    const cleared = signIn.status === 'complete' && signIn.createdSessionId && !clerk.client?.signIn?.id;
+    ensureCurrent(cleared ? undefined : signIn.id);
     if (signIn.firstFactorVerification?.status === 'transferable') {
         const signUp = await limit(client.signUp.create({ transfer: true }), 30_000);
-        ensureCurrent();
-        if (signUp.id && clerk.client?.signUp.id !== signUp.id) throw new Error('This sign-in is no longer current. (G-EXPIRED)');
-        return { ...common, signIn, signUp, createdSessionId: signUp.createdSessionId };
+        checkRegistration(signUp);
+        return { ...common, signIn, signUp, createdSessionId: signUp.status === 'complete' ? signUp.createdSessionId : null };
     }
     return { ...common, signIn, createdSessionId: signIn.status === 'complete' ? signIn.createdSessionId : null };
 }

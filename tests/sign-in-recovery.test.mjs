@@ -66,3 +66,37 @@ test('no automatic retry or fallback if delivery is rate-limited', async () => {
   }), /rate limited/);
   assert.equal(count, 1);
 });
+
+import { resetPhoneSession, canResetSignIn, isSessionConflict } from '../mobile/lib/signInRecovery.ts';
+import { bounded as limitReset } from '../mobile/lib/googleSession.ts';
+
+test('Android recognises the saved session message without treating MFA or password errors as conflicts', () => {
+    assert.ok(isSessionConflict('session_exists'));
+    assert.ok(isSessionConflict(undefined, "You're already signed in."));
+    assert.ok(canResetSignIn('This sign-in is no longer current. (G-EXPIRED)'));
+    assert.equal(canResetSignIn('(G-MFA)'), false);
+    assert.equal(canResetSignIn('Incorrect password.'), false);
+});
+
+test('explicit reset ends only the one unselected phone session, after a refresh', async () => {
+    const saved = { id: 'one', status: 'active' };
+    const calls = [];
+    const client = { id: 'phone', sessions: [], reload: async () => { client.sessions = [saved]; } };
+    const clerk = { client, session: null, signOut: async params => {calls.push(params);client.sessions=[];} };
+    assert.equal(await resetPhoneSession(clerk, limitReset), 'reset');
+    assert.deepEqual(calls, [{ sessionId: 'one' }]);
+    clerk.signOut = async () => {};
+    assert.equal(await resetPhoneSession(clerk, limitReset), 'changed');
+    clerk.signOut = assert.fail;
+    client.reload = async () => { client.sessions = [saved, {id:'second', status:'pending'}]; };
+    assert.equal(await resetPhoneSession(clerk, limitReset), 'changed');
+    client.sessions = [saved];
+    client.reload = async () => { client.sessions = [{...saved,id:'different'}]; };
+    assert.equal(await resetPhoneSession(clerk, limitReset), 'changed');
+    client.reload = async () => { client.sessions = []; };
+    assert.equal(await resetPhoneSession(clerk, limitReset), 'empty');
+    client.reload = async () => { clerk.session = saved; };
+    assert.equal(await resetPhoneSession(clerk, limitReset), 'changed');
+    client.reload = assert.fail;
+    assert.equal(await resetPhoneSession(clerk, limitReset), 'changed');
+});

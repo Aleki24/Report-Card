@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
-import { useSignIn } from '@clerk/clerk-expo';
+import { useClerk, useSignIn } from '@clerk/clerk-expo';
 import * as WebBrowser from 'expo-web-browser';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { LogIn } from 'lucide-react-native';
@@ -13,7 +13,10 @@ import {
 import { VerificationCodeStep } from '@/components/auth/VerificationCodeStep';
 import { GoogleRecovery } from '@/components/auth/GoogleRecovery';
 import { googlePicker } from '@/lib/googleDevice';
-import { recoveryEmail } from '@/lib/signInRecovery';
+import { askConfirm } from '@/lib/confirm';
+import { clearCache } from '@/lib/queryCache';
+import { bounded } from '@/lib/googleSession';
+import { canResetSignIn, recoveryEmail, resetPhoneSession } from '@/lib/signInRecovery';
 import { Notice } from '@/components/ui';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -39,6 +42,7 @@ export default function SignInScreen() {
     const router = useRouter();
     const { created, email } = useLocalSearchParams<{ created?: string; email?: string }>();
     const { isLoaded, signIn } = useSignIn();
+    const clerk = useClerk();
     const verification = useSignInCodeVerification();
     const google = useGoogleSignIn(verification);
 
@@ -48,6 +52,32 @@ export default function SignInScreen() {
     const [error, setError] = useState<string | null>(null);
 
     const [googleHelp, setGoogleHelp] = useState(false);
+    const [notice, setNotice] = useState('');
+    const reset = async () => {
+        if (loading || google.loading || !await askConfirm(
+            'Reset sign-in on this phone?',
+            'This ends the saved Skulbase session on this phone. Your Google account, school data and other devices stay unchanged.',
+            'Reset sign-in',
+        )) return;
+        setLoading(true);
+        setNotice('');
+        setError(null);
+        google.clearError();
+        try {
+            const outcome = await resetPhoneSession(clerk, bounded);
+            if (outcome === 'changed') {
+                setError('Your session changed. Reopen Skulbase before trying again.');
+                return;
+            }
+            await clearCache();
+            setPassword('');
+            setNotice(outcome === 'reset' ? 'Sign-in reset. Choose your account to continue.' : 'No saved session found. You can sign in again.');
+        } catch {
+            setError('Could not reset sign-in. Check your connection and try again. (G-SESSION-OPEN)');
+        } finally {
+            setLoading(false);
+        }
+    };
     const recover = () => {
         if (loading || google.loading) return;
         const address = identifier.trim();
@@ -56,6 +86,7 @@ export default function SignInScreen() {
 
     const handleSignIn = useCallback(async () => {
         if (!isLoaded || !signIn || loading || google.loading) return;
+        setNotice('');
         setError(null);
         google.clearError();
         setLoading(true);
@@ -104,7 +135,11 @@ export default function SignInScreen() {
             ) : (
                 <AuthStack>
                     {created ? <Notice tone="success" message="Account created! Sign in with your credentials." /> : null}
+                    {!!notice && <Notice tone="success" message={notice} />}
                     <AuthError message={error} />
+                    {Platform.OS === 'android' && !loading && !google.loading && canResetSignIn(error ?? google.error) && (
+                        <AuthFootnote><AuthLink label="Reset sign-in on this phone" onPress={() => void reset()} /></AuthFootnote>
+                    )}
                     <AuthField
                         label="Email or username"
                         value={identifier}
@@ -132,7 +167,7 @@ export default function SignInScreen() {
                     <AuthPrimaryButton label="Sign In" icon={LogIn} onPress={() => void handleSignIn()} loading={loading} disabled={!canSubmit || google.loading} />
                     <AuthDivider />
                     <AuthError message={google.error} />
-                    <GoogleButton onPress={() => { setError(null); void google.start(); }} loading={google.loading} disabled={!isLoaded || loading} />
+                    <GoogleButton onPress={() => { setNotice(''); setError(null); void google.start(); }} loading={google.loading} disabled={!isLoaded || loading} />
                     {!google.loading && !loading && (
                         <AuthFootnote>
                             {googleHelp ? (

@@ -2,6 +2,7 @@ import type { useSSO, useClerk } from '@clerk/clerk-expo';
 import { AppState, Linking } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as SecureStore from 'expo-secure-store';
+import { completedOnDevice } from './nativeGoogle';
 import { googleRequest } from './signInRecovery';
 import { bounded, callbackNonce, matchesGoogleAttempt, openGoogleTab } from './googleSession';
 
@@ -18,6 +19,7 @@ export async function androidGoogle(
 ): Promise<GoogleResult> {
     const client = clerk.client;
     if (!client || clerk.session) throw new Error('Sign-in isn’t ready. (G-READY)');
+    const before = new Set((client.sessions ?? []).map(s => s.id));
     let attempt = client.signIn;
     let url: string;
     let id = attempt.id;
@@ -47,18 +49,26 @@ export async function androidGoogle(
     if (!id || clerk.client?.signIn.id !== id || clerk.session) throw new Error(interrupted);
     const rotatingTokenNonce = callbackNonce(url, redirectUrl);
     const signIn = await bounded(attempt.reload({ rotatingTokenNonce }), 30_000);
-    if (signIn.id !== id || clerk.client?.signIn.id !== id || clerk.session) throw new Error(interrupted);
+    if (signIn.id !== id) throw new Error(interrupted);
+    if (!completedOnDevice(clerk, before, signIn, 'signIn') && (clerk.client?.signIn.id !== id || clerk.session)) {
+        throw new Error(interrupted);
+    }
     const status = signIn.firstFactorVerification.status;
     if (status === 'failed' || status === 'expired') {
         throw new Error('Google could not verify the account. Please sign in again. (G-VERIFY)');
     }
     const signUp = status === 'transferable' ? await bounded(client.signUp.create({ transfer: true }), 30_000) : undefined;
-    if (signUp?.id && clerk.client?.signUp.id !== signUp.id) throw new Error(interrupted);
+    if (signUp?.id && !completedOnDevice(clerk, before, signUp, 'signUp') && clerk.client?.signUp.id !== signUp.id) {
+        throw new Error(interrupted);
+    }
+    const completed = signUp ?? signIn;
+    const session = completed.status === 'complete' ? completed.createdSessionId : null;
+    if (session && before.has(session)) throw new Error(interrupted);
     return {
         authSessionResult: { type: 'success', url },
         signIn, signUp,
         // Never use a session from a previous sign-up on the same phone.
-        createdSessionId: signUp ? signUp.createdSessionId : signIn.status === 'complete' ? signIn.createdSessionId : null,
+        createdSessionId: session,
         setActive: params => clerk.setActive(params),
     };
 }
