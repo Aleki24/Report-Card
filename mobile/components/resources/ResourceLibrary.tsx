@@ -49,7 +49,7 @@ export function ResourceLibrary({
         notify('');
         try {
             await queue.current;
-            const result = await api.get<{ data: Detail }>(url + '?id=' + book.id);
+            const result = await api.get<{ data: Detail }>(url + '?id=' + book.id + '&outline=1');
             open(result.data);
         } catch (e) {
             warn(errorMessage(e, 'Could not open these notes.'));
@@ -73,14 +73,12 @@ export function ResourceLibrary({
         if (!owner) void queue.current.then(query.refresh);
     }
     async function save(next: Draft) {
-        await api.post(url, next);
-        edit(undefined);
-        open(undefined);
+        const result = await api.post<{ data: { id: string } }>(url, next);
         choose('');
         search('');
         warn('');
         notify(next.published ? 'Published to the selected schools.' : 'Saved as a private draft.');
-        query.refresh();
+        return result.data.id;
     }
     const books = query.data?.books ?? [];
     const groups = shelves(books, filter, subject);
@@ -130,7 +128,7 @@ export function ResourceLibrary({
                     <Text style={styles.sub}>Create study notes and choose which schools can read them.</Text>
                     {query.data?.catalogue && !query.error && (
                         <Button
-                            label="New notes"
+                            label="New book"
                             icon={Plus}
                             onPress={() => {
                                 warn('');
@@ -217,7 +215,11 @@ export function ResourceLibrary({
                     initial={draft}
                     catalogue={query.data.catalogue}
                     save={save}
-                    close={() => edit(undefined)}
+                    close={() => {
+                        edit(undefined);
+                        open(undefined);
+                        query.refresh();
+                    }}
                 />
             ) : detail ? (
                 <ResourceReader

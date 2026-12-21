@@ -5,9 +5,10 @@ import { libraryResponse, getBooks, reader, recordReading } from '@/lib/study-re
 export async function GET(request: Request) {
     try {
         const db = createSupabaseAdmin();
-        const id = new URL(request.url).searchParams.get('id');
+        const params = new URL(request.url).searchParams;
+        const id = params.get('id');
         const current = await reader(db);
-        const books = await getBooks(db, current, id);
+        const books = await getBooks(db, current, id, params.get('outline') === '1');
         return libraryResponse(id ? books[0] : { books, audience: current.audience });
     } catch (err) {
         return errorResponse('study resources', err);

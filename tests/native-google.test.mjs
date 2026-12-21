@@ -78,7 +78,7 @@ test('only the explicit Clerk new-account response allows a fresh signup', async
     signIn.create = async () => { throw { code: 'external_account_not_found' }; };
     signUp.create = async params => {
         assert.deepEqual(params, { strategy: 'google_one_tap', token: 'from-device' });
-        return { createdSessionId: 'new' };
+        return { status: 'complete', createdSessionId: 'new' };
     };
     assert.equal((await exchange(clerk)).createdSessionId, 'new');
     clerk.session = { id: 'another' };
@@ -114,4 +114,58 @@ test('a transferred registration must still be current when the exchange finishe
         return { id: 'old', status: 'complete', createdSessionId: 'old-session' };
     };
     await assert.rejects(exchange(clerk), /G-EXPIRED/);
+});
+test('Google completion survives Clerk clearing the temporary attempt before activation', async () => {
+    for (const active of [false, true]) {
+        const { clerk, signIn } = fixture();
+        clerk.client.sessions = [];
+        signIn.create = async () => {
+            const expected = {id:'right-session',status:'active'};
+            clerk.client = {...clerk.client, id:'rotated', signIn:{id:null}, sessions:[expected]};
+            if(active) clerk.session=expected;
+            return signIn;
+        };
+        assert.equal((await exchange(clerk)).createdSessionId,'right-session');
+    }
+});
+test('same-client cleared sign-in can reload its exact ID, but cannot claim an existing session', async()=>{
+    const {clerk, signIn}=fixture();
+    clerk.client.sessions=[];
+    signIn.create=async()=>{clerk.client.signIn={id:null};return signIn;};
+    assert.equal((await exchange(clerk)).createdSessionId,'right-session');
+    clerk.client.signIn=signIn;
+    clerk.client.sessions=[{id:'right-session',status:'active'}];
+    await assert.rejects(exchange(clerk),/G-EXPIRED/);
+});
+test('a different selected account wins over a late Google completion',async()=>{
+    const {clerk,signIn}=fixture();
+    signIn.create=async()=>{
+        clerk.client.sessions=[{id:'right-session',status:'active'}];
+        clerk.session={id:'other-device-user',status:'active'};
+        return signIn;
+    };
+    await assert.rejects(exchange(clerk),/G-EXPIRED/);
+});
+test('a fresh registration can finish even after Clerk retires the sign-up attempt',async()=>{
+    const {clerk,signIn,signUp}=fixture('needs_first_factor');
+    signIn.firstFactorVerification.status='transferable';
+    signUp.create=async()=>{
+        clerk.client.signUp={id:null};
+        clerk.client.sessions=[{id:'new',status:'pending'}];
+        return {id:'registered',status:'complete',createdSessionId:'new'};
+    };
+    assert.equal((await exchange(clerk)).createdSessionId,'new');
+});
+
+test('a completed native exchange can retire both attempt ids when its exact new session is present', async()=>{
+    const {clerk,signIn}=fixture();
+    signIn.create=async()=>{
+        clerk.client.signIn={id:null};
+        clerk.client.sessions=[{id:'right-session',status:'active'}];
+        return {...signIn,id:null};
+    };
+    assert.equal((await exchange(clerk)).createdSessionId,'right-session');
+    clerk.client.sessions=[];
+    signIn.create=async()=>({...signIn,id:null});
+    await assert.rejects(exchangeGoogleToken({...clerk,client:{...clerk.client,signIn}},'from-device',()=>false,bounded),/G-EXPIRED/);
 });

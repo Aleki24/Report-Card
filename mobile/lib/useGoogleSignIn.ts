@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
 import { activateClerkSession, bounded, waitForGoogle } from './googleSession';
 import { googlePicker } from './googleDevice';
-import { exchangeGoogleToken, pickGoogleAccount } from './nativeGoogle';
+import { isSessionConflict, sessionConflict } from './signInRecovery';
+import { completedOnDevice, exchangeGoogleToken, pickGoogleAccount } from './nativeGoogle';
 import { androidGoogle } from './androidGoogle';
 import { isClerkAPIResponseError, useClerk, useSSO } from '@clerk/clerk-expo';
 import { completeGoogleProfile } from './googleRegistration';
@@ -26,6 +27,12 @@ function networkMessage(err: unknown): string | null {
 
 /** Turns a Clerk or network failure into the message the auth screens show. */
 export function describeAuthError(err: unknown, fallback: string): string {
+    if (Platform.OS === 'android') {
+        const first = isClerkAPIResponseError(err) ? err.errors[0] : undefined;
+        if (isSessionConflict(first?.code, first?.longMessage ?? first?.message ?? (err instanceof Error ? err.message : undefined))) {
+            return sessionConflict;
+        }
+    }
     if (isClerkAPIResponseError(err)) return err.errors[0]?.longMessage ?? err.errors[0]?.message ?? fallback;
     return networkMessage(err) ?? (err instanceof Error ? err.message : fallback);
 }
@@ -90,9 +97,14 @@ export function useGoogleSignIn(verification: ReturnType<typeof useSignInCodeVer
             let registration = result.signUp;
             const transferred = native ? !!registration : signIn?.firstFactorVerification?.status === 'transferable';
             if ((native || authSessionResult?.type === 'success') && transferred && registration && setActive) {
+                const before = new Set((clerk.client?.sessions ?? []).map(s => s.id));
                 registration = await bounded(completeGoogleProfile(registration, inviteUsername,
                     err => isClerkAPIResponseError(err) && err.errors[0]?.code === 'form_identifier_exists'), 30_000);
-                if (Platform.OS === 'android' && registration.id && clerk.client?.signUp.id !== registration.id) {
+                if (Platform.OS === 'android' && (
+                    (registration.createdSessionId && before.has(registration.createdSessionId))
+                    || (registration.id && clerk.client?.signUp.id !== registration.id &&
+                        !completedOnDevice(clerk, before, registration, 'signUp'))
+                )) {
                     throw new Error('This sign-in is no longer current. (G-EXPIRED)');
                 }
                 if (registration.status === 'complete' && registration.createdSessionId) {

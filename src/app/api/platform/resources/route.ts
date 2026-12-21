@@ -7,8 +7,9 @@ export async function GET(request: Request) {
     try {
         await requirePlatformOwner();
         const db = createSupabaseAdmin();
-        const id = new URL(request.url).searchParams.get('id');
-        const books = await getBooks(db, null, id);
+        const params = new URL(request.url).searchParams;
+        const id = params.get('id');
+        const books = await getBooks(db, null, id, params.get('outline') === '1');
         return libraryResponse(
             id ? books[0] : { books, catalogue: await catalogue(db), audience: 'Skulbase library' },
         );
