@@ -1,14 +1,15 @@
 "use client";
 
+import { ReceiptChoice } from '@/components/fees/ReceiptChoice';
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, CircleDollarSign, Download, FileText, Loader2, MessageSquare, Phone, Receipt, UserPlus, UserRound } from 'lucide-react';
+import { ChevronDown, CircleDollarSign, FileText, Loader2, MessageSquare, Phone, Receipt, UserPlus, UserRound } from 'lucide-react';
 import { Drawer } from '@/components/ui/Drawer';
 import { cn } from '@/lib/utils';
 import { apiErrorMessage } from '@/lib/api-error-message';
 import { humanize } from '@/lib/ops/format';
 import { EMPTY_PARENT_FORM, GUARDIAN_RELATIONSHIPS, type GuardianRelationship } from '@/lib/ops/forms/platform';
 import {
-    balanceState, feeAccountUrl, feeReceiptUrl, feeStatementUrl, formatKsh, methodLabel,
+    balanceState, feeAccountUrl, feeStatementUrl, formatKsh, methodLabel,
     type FeeAccount, type FeeAccountLearner, type FeeAccountTerm,
 } from '@/lib/fee-account';
 import { FollowUpsSection } from './FollowUpsSection';
@@ -162,9 +163,7 @@ function AccountBody({ account, canLinkParents, followUps, onLinked }: { account
                                     <p className="text-sm font-semibold tabular-nums">{formatKsh(p.amount)} <span className="font-normal text-muted-foreground">· {methodLabel(p.method)}{p.reference ? ` ${p.reference}` : ''}</span></p>
                                     <p className="truncate text-xs text-muted-foreground">{shortDate(p.paidAt)} · {p.termName} · {p.receiptNumber}{p.payerName ? ` · ${p.payerName}` : ''}</p>
                                 </div>
-                                <a href={feeReceiptUrl(p.id)} target="_blank" rel="noopener noreferrer" className="btn-icon text-muted-foreground hover:text-foreground" aria-label={`Receipt ${p.receiptNumber}`} title="Receipt">
-                                    <Download className="size-4" aria-hidden="true" />
-                                </a>
+                                <ReceiptChoice id={p.id} number={p.receiptNumber} compact />
                             </li>
                         ))}
                     </ul>

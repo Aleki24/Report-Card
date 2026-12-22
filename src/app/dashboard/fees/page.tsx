@@ -1,5 +1,6 @@
 "use client";
 
+import { ReceiptChoice } from '@/components/fees/ReceiptChoice';
 import PageHeader from '@/components/dashboard/PageHeader';
 import React, { Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Plus, Search, Edit3, Trash2, Wallet, LayoutGrid, Upload, FileText, CircleDollarSign, History, Download, Ban, Receipt, Layers, UsersRound, ChartColumn, ScanSearch, BookOpenCheck, Split, HeartPulse } from 'lucide-react';
@@ -962,15 +963,7 @@ function FeesPageInner() {
                                                           <td data-label="" className="whitespace-nowrap text-right">
                                                               {p.status === 'COMPLETED' && (
                                                                   <>
-                                                                      <a
-                                                                          className="btn-icon text-muted-foreground hover:text-foreground"
-                                                                          href={receiptUrl(p.id)}
-                                                                          target="_blank"
-                                                                          rel="noreferrer"
-                                                                          title="Download Receipt"
-                                                                      >
-                                                                          <Receipt size={14} />
-                                                                      </a>
+                                                                      <ReceiptChoice id={p.id} number={p.receiptNumber} compact />
                                                                       {canManageFees && !p.splitFromPaymentId && (
                                                                           <button
                                                                               className="btn-icon text-muted-foreground hover:text-foreground"

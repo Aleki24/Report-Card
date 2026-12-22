@@ -1,3 +1,4 @@
+import { chooseReceipt } from '@/lib/receiptChoice';
 import { useDownload } from '@/lib/useDownload';
 import { DateField } from '@/components/DateField';
 import React, { useState } from 'react';
@@ -170,7 +171,7 @@ export function FeeDetail({ fee, onChanged }: { fee: StaffFeeRecord; onChanged: 
         ]);
 
     const receipt = (p: FeePayment) =>
-        void act(`r-${p.id}`, () => download(`/api/school/fees/payments/${p.id}/receipt`, `Receipt_${p.receiptNumber}.pdf`));
+        chooseReceipt(p, (url, name) => void act(`r-${p.id}`, () => download(url, name)));
 
     return (
         <View style={styles.wrap}>

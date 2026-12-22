@@ -116,14 +116,16 @@ export type { ReportTemplateId };
 
 /* ── One rendered report card page body ───────────────────── */
 function ReportCardPageBody({ data, qrCodeDataUri, template }: { data: ReportCardData; qrCodeDataUri?: string; template?: ReportTemplateId }) {
-    const Layout = getTemplateLayout(template);
+    const content = <ReportCardContent data={data} qrCodeDataUri={qrCodeDataUri} template={template} />;
+    // Let longer Horizon reports flow to another sheet instead of cutting off feedback.
+    if (template === 'horizon') return content;
     // A report card is one sheet: the page-tall body never breaks. Breakable,
     // a card a few points too long pushed its footer alone onto a second,
     // otherwise empty page. The layouts tighten as a card fills (see
     // reportModel's compact and tight) so everything stays on the sheet.
     return (
         <View style={{ flex: 1 }} wrap={false}>
-            <Layout data={data} qrCodeDataUri={qrCodeDataUri} />
+            {content}
         </View>
     );
 }
@@ -141,8 +143,7 @@ export function ReportCardDocument({ data, qrCodeDataUri, template }: { data: Re
 
 /* ── Report Card Content (for bulk PDF pages) ─────────────── */
 export function ReportCardContent({ data, qrCodeDataUri, template }: { data: ReportCardData; qrCodeDataUri?: string; template?: ReportTemplateId }) {
-    const Layout = getTemplateLayout(template);
-    return <Layout data={data} qrCodeDataUri={qrCodeDataUri} />;
+    return React.createElement(getTemplateLayout(template), { data, qrCodeDataUri });
 }
 
 /* ── Build the bulk document for an entire class ──────────── */

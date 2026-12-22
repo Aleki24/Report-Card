@@ -1,3 +1,4 @@
+import { chooseReceipt } from '@/lib/receiptChoice';
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Info, Receipt } from 'lucide-react-native';
@@ -8,7 +9,7 @@ import { radius, spacing, fonts, makeStyles, useTheme } from '@/lib/theme';
 import { Button, ButtonRow, ErrorBanner, LoadingView, Notice } from '@/components/ui';
 import type { PaymentSettingsStatus } from '@/lib/types';
 import {
-    balanceState, feeAccountUrl, feeReceiptUrl, feeStatementUrl, formatKsh, methodLabel,
+    balanceState, feeAccountUrl, feeStatementUrl, formatKsh, methodLabel,
     type FeeAccountResponse,
 } from '@shared/fee-account';
 import { PayPanel, type PayableFee } from './PayPanel';
@@ -120,7 +121,7 @@ export function ChildFees({ studentId, provider, onPaid }: { studentId: string; 
                                 size="sm"
                                 variant="ghost"
                                 label="Receipt"
-                                onPress={() => void save(p.id, feeReceiptUrl(p.id), `Receipt_${p.receiptNumber}.pdf`)}
+                                onPress={() => chooseReceipt(p, (url, name) => void save(p.id, url, name))}
                                 loading={busy === p.id}
                             />
                         </View>

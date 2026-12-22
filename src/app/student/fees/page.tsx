@@ -1,14 +1,14 @@
 "use client";
 
+import { ReceiptChoice } from '@/components/fees/ReceiptChoice';
 import PageHeader from '@/components/dashboard/PageHeader';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Check, Clock3, Copy, Info, Landmark, Receipt, RotateCcw, Smartphone, Wallet } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Check, Clock3, Copy, Info, Landmark, RotateCcw, Smartphone, Wallet } from 'lucide-react';
 import EmptyState from '@/components/dashboard/EmptyState';
 import { Badge, StatTile } from '@/components/ui';
 import { Modal } from '@/components/ui/Modal';
 import DataTable, { type DataTableColumn } from '@/components/ui/DataTable';
 import { isOverdue, totalCredit, totalOwed, type FeePayment, type PaymentProvider, type SchoolBankAccount } from '@/lib/fees';
-import { feeReceiptUrl } from '@/lib/fee-account';
 import { PayOnlineDialog } from '@/components/fees/PayOnlineDialog';
 import { humanize } from '@/lib/text';
 import { cn } from '@/lib/utils';
@@ -47,7 +47,6 @@ function formatDay(value: string | null): string {
 }
 
 const methodLabel = (m: string) => (m === 'MPESA' ? 'M-Pesa' : humanize(m));
-const receiptUrl = feeReceiptUrl;
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -293,9 +292,7 @@ export default function StudentFeesPage() {
                                                 <span className="block font-mono wrap-anywhere">{p.mpesaReceiptNumber || p.pesapalConfirmationCode || p.receiptNumber}</span>
                                             </p>
                                         </div>
-                                        <a className="btn-secondary h-10 shrink-0 rounded-lg px-3 text-xs" href={receiptUrl(p.id)} target="_blank" rel="noreferrer">
-                                            <Receipt className="size-3.5" aria-hidden="true" />Receipt
-                                        </a>
+                                        <ReceiptChoice id={p.id} number={p.receiptNumber} />
                                     </li>
                                 ))}
                             </ul>

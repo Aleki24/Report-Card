@@ -5,7 +5,7 @@
  * settings, so they keep their original names while the designs behind them change.
  */
 
-export type ReportTemplateId = 'classic' | 'modern' | 'minimal' | 'progress';
+export type ReportTemplateId = 'classic' | 'modern' | 'minimal' | 'progress' | 'horizon';
 
 export const DEFAULT_TEMPLATE: ReportTemplateId = 'classic';
 
@@ -14,8 +14,9 @@ export const REPORT_TEMPLATES: { id: ReportTemplateId; name: string; description
     { id: 'modern', name: 'Aurora', description: 'Indigo & violet dashboard with score ring, stat tiles and grade pills' },
     { id: 'minimal', name: 'Editorial', description: 'Black & white, large serif figures, ink-friendly for any printer' },
     { id: 'progress', name: 'Growth', description: 'Teal progress story: this exam vs the last, subject by subject' },
+    { id: 'horizon', name: 'Horizon', description: 'Learning profile with subject comparisons, progress and teacher feedback' },
 ];
 
 export function isReportTemplateId(value: unknown): value is ReportTemplateId {
-    return value === 'classic' || value === 'modern' || value === 'minimal' || value === 'progress';
+    return REPORT_TEMPLATES.some(({ id }) => id === value);
 }

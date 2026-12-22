@@ -1,6 +1,6 @@
 /**
  * Everything a report card template prints that has to be worked out from
- * ReportCardData, worked out once. The four templates differ in how they look,
+ * ReportCardData, worked out once. The templates differ in how they look,
  * not in what they say, so the arithmetic lives here and each layout only
  * decides where to put it.
  */

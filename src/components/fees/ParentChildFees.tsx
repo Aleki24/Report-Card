@@ -1,12 +1,13 @@
 "use client";
 
+import { ReceiptChoice } from '@/components/fees/ReceiptChoice';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, FileText, Info, Receipt, RotateCcw, Smartphone } from 'lucide-react';
+import { FileText, Info, Receipt, RotateCcw, Smartphone } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { apiErrorMessage } from '@/lib/api-error-message';
 import type { PaymentProvider } from '@/lib/fees';
 import {
-    balanceState, feeAccountUrl, feeReceiptUrl, feeStatementUrl, formatKsh, methodLabel,
+    balanceState, feeAccountUrl, feeStatementUrl, formatKsh, methodLabel,
     type FeeAccountResponse,
 } from '@/lib/fee-account';
 import { PayOnlineDialog, type PayableFee } from './PayOnlineDialog';
@@ -119,9 +120,7 @@ export function ParentChildFees({ studentId, provider }: { studentId: string; pr
                                     <p className="text-sm font-semibold tabular-nums">{formatKsh(p.amount)} <span className="font-normal text-muted-foreground">· {methodLabel(p.method)}</span></p>
                                     <p className="truncate text-xs text-muted-foreground">{shortDate(p.paidAt)} · {p.receiptNumber}</p>
                                 </div>
-                                <a href={feeReceiptUrl(p.id)} target="_blank" rel="noopener noreferrer" className="btn-icon text-muted-foreground hover:text-foreground" aria-label={`Download receipt ${p.receiptNumber}`} title="Receipt">
-                                    <Download className="size-4" aria-hidden="true" />
-                                </a>
+                                <ReceiptChoice id={p.id} number={p.receiptNumber} compact />
                             </li>
                         ))}
                     </ul>

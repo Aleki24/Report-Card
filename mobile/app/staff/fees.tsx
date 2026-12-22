@@ -1,3 +1,4 @@
+import { chooseReceipt } from '@/lib/receiptChoice';
 import { useDownload } from '@/lib/useDownload';
 import { DateField } from '@/components/DateField';
 import React, { useMemo, useState } from 'react';
@@ -114,7 +115,6 @@ function termLabel(t: { name: string; start_date?: string | null }) {
 function Balances() {
     const download = useDownload();
     const { colors } = useTheme();
-    const api = useApi();
     // Billing is fees.manage; an accountant records payments only.
     const { can } = useCurrentUser();
     const { terms, activeTermId, loading: termLoading, error: termError, refresh: retryTerms } = useTerms();
@@ -129,7 +129,7 @@ function Balances() {
     const path = termLoading || termError ? null : withQuery('/api/school/fees', { term_id: termId });
     const { data, loading, error, refresh } = useApiQuery<StaffFeeRecord[]>(path, { private: true });
 
-    const fees = data ?? [];
+    const fees = useMemo(() => data ?? [], [data]);
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
         return fees.filter((f) => {
@@ -331,7 +331,6 @@ function BillForm({ defaultTermId, onCancel, onDone }: { defaultTermId: string |
 function Payments() {
     const download = useDownload();
     const { colors } = useTheme();
-    const api = useApi();
     const [method, setMethod] = useState('');
     const [search, setSearch] = useState('');
     const [busy, setBusy] = useState<string | null>(null);
@@ -399,7 +398,7 @@ function Payments() {
                                     <View style={{ alignItems: 'flex-end', gap: 4 }}>
                                         <Badge label={p.status} variant={PAYMENT_STATUS_VARIANT[p.status]} />
                                         {p.status === 'COMPLETED' && p.studentFeeId ? (
-                                            <Button size="sm" variant="ghost" label="Receipt" loading={busy === p.id} onPress={() => run(p.id, () => download(`/api/school/fees/payments/${p.id}/receipt`, `Receipt_${p.receiptNumber}.pdf`))} />
+                                            <Button size="sm" variant="ghost" label="Receipt" loading={busy === p.id} onPress={() => chooseReceipt(p, (url, name) => run(p.id, () => download(url, name)))} />
                                         ) : null}
                                     </View>
                                 }
