@@ -1,15 +1,10 @@
 name: Mobile update
 
-# Publishes the phone app over the air (EAS Update) to the preview and
-# production apps, so installed apps get changes without a new APK. Run it
-# by hand for now: Actions → Mobile update → Run workflow. To publish on
-# every merge instead, add back a `push` trigger on main for 'mobile/**',
-# 'src/lib/**' and 'src/types/**' (the app imports the last two as
-# `@shared/*`). Native changes still need a new build: the fingerprint
-# runtime policy (app.json) keeps an update off any build it would not run on.
-
+# Single Android preview release for reviewed PR 313. The source checkout is pinned.
 on:
-  workflow_dispatch:
+  push:
+    branches: ['release/android-preview-ota-313']
+    paths: ['.github/workflows/mobile-update.yml']
 
 # One publish at a time, in order; a second run waits rather than racing.
 concurrency:
@@ -21,16 +16,17 @@ permissions:
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/release/android-preview-ota-313' && github.event.before == '82c186bcc0aba697fb25690aa529eae32ab1cabe'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: mobile
-    env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
     steps:
       # Runs before checkout, so not in mobile/ (the job default), which doesn't exist yet.
       - name: Require the Expo token
         working-directory: ${{ github.workspace }}
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then
             echo "::error::Add an EXPO_TOKEN repository secret (expo.dev → Account settings → Access tokens) so app updates can be published."
@@ -38,6 +34,9 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
+        with:
+          ref: 82c186bcc0aba697fb25690aa529eae32ab1cabe
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -47,7 +46,7 @@ jobs:
 
       - uses: expo/expo-github-action@v8
         with:
-          eas-version: latest
+          eas-version: 28.5.0
           token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Install dependencies
@@ -57,9 +56,37 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
-      - name: Publish to the preview and production apps
+      - name: Check source, destination and Android runtime
         run: |
-          message="$(git log -1 --pretty=%s)"
-          for channel in preview production; do
-            eas update --channel "$channel" --environment "$channel" --message "$message" --non-interactive
-          done
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "82c186bcc0aba697fb25690aa529eae32ab1cabe"
+          node -e "const app=require('./app.json').expo; const assert=require('node:assert/strict'); assert.equal(app.extra.eas.projectId,'2de9e93f-553d-4b0a-9988-100e744aad0a'); assert.equal(app.updates.url,'https://u.expo.dev/2de9e93f-553d-4b0a-9988-100e744aad0a'); assert.equal(app.owner,'alexotis-team'); assert.equal(app.slug,'report-card-mobile')"
+          runtime="$(node node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform android | jq -er '.runtimeVersion')"
+          echo "Android $runtime"
+          test "$runtime" = "2bcadbd25a66f1807564a5c1d46c9c3fa06a2d8a"
+
+      - name: Test document options, study resources and authentication
+        run: node --experimental-strip-types --test ../tests/output-options.test.mjs ../tests/fee-workflows.test.mjs ../tests/batch-payments.test.mjs ../tests/study-resources.test.mjs ../tests/study-figures.test.mjs ../tests/google-registration.test.mjs ../tests/google-session.test.mjs ../tests/native-google.test.mjs ../tests/sign-in-recovery.test.mjs ../tests/web-session.test.mjs ../tests/activation-handoff.test.mjs
+
+      - name: Check preview channel routing
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          eas channel:view preview --json --non-interactive > "$RUNNER_TEMP/preview.json"
+          eas channel:view production --json --non-interactive > "$RUNNER_TEMP/live.json"
+          node - "$RUNNER_TEMP/preview.json" "$RUNNER_TEMP/live.json" <<'JS'
+          const assert = require('node:assert/strict');
+          const [preview, live] = process.argv.slice(2).map(f => require(f).currentPage);
+          assert.equal(preview.name, 'preview');
+          assert.equal(live.name, 'production');
+          assert.ok(!preview.isPaused);
+          assert.deepEqual(preview.updateBranches.map(b => b.name), ['preview']);
+          assert.deepEqual(live.updateBranches.map(b => b.name), ['production']);
+          console.log('Android preview branch is isolated');
+          JS
+      - name: Publish only to Android preview
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          eas update --channel preview --environment preview --platform android --message "Skulbase Android preview - Ledger receipts and Horizon reports (#313)" --non-interactive
