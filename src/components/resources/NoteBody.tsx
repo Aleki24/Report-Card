@@ -1,6 +1,8 @@
 'use client';
 import { useRef, useState } from 'react';
 import { Paperclip, Download, X } from 'lucide-react';
+import Image from 'next/image';
+import { studyFigure, figureNames, insertFigure } from '@/lib/study-figures';
 import {
     noteBlocks,
     textTools,
@@ -22,6 +24,32 @@ export function NoteBody({ body, font = 18 }: { body: string; font?: number }) {
     return (
         <div className="space-y-4 font-normal leading-[1.8] [overflow-wrap:anywhere]" style={{ fontSize: font }}>
             {noteBlocks(body).map(({ kind, text, marker }, i) => {
+                const art = kind === 'subheading' ? studyFigure(text) : null;
+                if (art)
+                    return (
+                        <figure key={i} className="mx-auto max-w-[600px] space-y-2">
+                            <Image
+                                unoptimized
+                                src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(art.svg)}
+                                width={600}
+                                height={art.height}
+                                alt={art.description}
+                                className="h-auto w-full"
+                            />
+                            <figcaption className="text-center text-sm font-semibold text-muted-foreground">
+                                {text}
+                            </figcaption>
+                        </figure>
+                    );
+                if (kind === 'code')
+                    return (
+                        <pre
+                            key={i}
+                            className="whitespace-pre-wrap rounded-xl bg-slate-950 p-4 text-[.9em] leading-relaxed text-sky-100"
+                        >
+                            <code>{text}</code>
+                        </pre>
+                    );
                 if (kind === 'heading')
                     return (
                         <h2 key={i} className="pt-3 text-[1.25em] font-bold leading-snug">
@@ -154,6 +182,20 @@ export function NoteComposer({
             wait(false);
         }
     }
+
+    function illustrate(name: string) {
+        const result = insertFigure(item.body, area.current?.selectionEnd ?? item.body.length, name);
+        if (!result) {
+            warn('Make room for the figure by shortening this section.');
+            return;
+        }
+        write({ body: result.body });
+
+        requestAnimationFrame(() => {
+            area.current?.focus();
+            area.current?.setSelectionRange(result.cursor, result.cursor);
+        });
+    }
     function format(prefix: string) {
         const input = area.current;
         if (!input) return;
@@ -180,6 +222,21 @@ export function NoteComposer({
             ) : (
                 <>
                     <div className="flex flex-wrap gap-1 rounded-xl bg-muted p-1">
+                        <select
+                            className="max-w-full rounded-lg bg-card p-2 text-sm font-medium"
+                            value=""
+                            aria-label="Insert a figure after this line"
+                            onChange={(e) => illustrate(e.target.value)}
+                        >
+                            <option value="" disabled>
+                                Insert figure
+                            </option>
+                            {figureNames.map((name) => (
+                                <option key={name} value={name}>
+                                    {name}
+                                </option>
+                            ))}
+                        </select>
                         {Object.entries(textTools).map(([label, prefix]) => (
                             <button
                                 className="rounded-lg px-2.5 py-2 text-sm font-medium hover:bg-card"

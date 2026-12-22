@@ -4,6 +4,8 @@ import { useApi } from '@/lib/api';
 import { askConfirm } from '@/lib/confirm';
 import { Button } from '@/components/ui';
 import { fonts, makeStyles } from '@/lib/theme';
+import { SvgXml } from 'react-native-svg';
+import { studyFigure, figureNames, insertFigure } from '@shared/study-figures';
 import {
     formatLines,
     textTools,
@@ -21,6 +23,39 @@ export function NoteBody({ body, font = 18 }: { body: string; font?: number }) {
     return (
         <View style={s.stack}>
             {noteBlocks(body).map(({ kind, text, marker }, i) => {
+                const art = kind === 'subheading' ? studyFigure(text) : null;
+                if (art)
+                    return (
+                        <View key={i} style={{ gap: 8 }}>
+                            <View
+                                accessible
+                                accessibilityRole="image"
+                                accessibilityLabel={art.description}
+                                style={{ width: '100%', aspectRatio: 600 / art.height }}
+                            >
+                                <SvgXml xml={art.svg} width="100%" height="100%" />
+                            </View>
+                            <Text style={[s.small, { textAlign: 'center' }]}>{text}</Text>
+                        </View>
+                    );
+                if (kind === 'code')
+                    return (
+                        <Text
+                            key={i}
+                            selectable
+                            style={{
+                                fontFamily: 'monospace',
+                                fontSize: font * 0.9,
+                                lineHeight: font * 1.5,
+                                color: '#e0f2fe',
+                                backgroundColor: '#020617',
+                                borderRadius: 12,
+                                padding: 12,
+                            }}
+                        >
+                            {text}
+                        </Text>
+                    );
                 const heading = kind === 'heading' || kind === 'subheading';
                 return (
                     <View style={kind === 'key' ? s.key : undefined} key={i}>
@@ -165,6 +200,21 @@ export function NoteComposer({
             status(false);
         }
     }
+    const [choosing, choose] = useState(false);
+    function illustrate(name: string) {
+        const result = insertFigure(item.body, selection.current.end, name);
+        if (!result) {
+            warn('Make room for the figure by shortening this section.');
+            return;
+        }
+        write({ body: result.body });
+        choose(false);
+        selection.current = { start: result.cursor, end: result.cursor };
+        requestAnimationFrame(() => {
+            area.current?.focus();
+            area.current?.setSelection?.(result.cursor, result.cursor);
+        });
+    }
     function format(prefix: string) {
         const { start, end } = selection.current;
         const { body, cursor } = formatLines(item.body, start, end, prefix);
@@ -204,6 +254,26 @@ export function NoteComposer({
                             </Pressable>
                         ))}
                     </View>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        label={choosing ? 'Close figures' : 'Insert figure'}
+                        onPress={() => choose(!choosing)}
+                    />
+                    {choosing && (
+                        <View style={s.row}>
+                            {figureNames.map((name) => (
+                                <Pressable
+                                    key={name}
+                                    accessibilityRole="button"
+                                    onPress={() => illustrate(name)}
+                                    style={s.tool}
+                                >
+                                    <Text style={s.label}>{name}</Text>
+                                </Pressable>
+                            ))}
+                        </View>
+                    )}
                     <TextInput
                         ref={area}
                         accessibilityLabel={label}

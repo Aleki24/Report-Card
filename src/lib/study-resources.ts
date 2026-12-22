@@ -351,25 +351,37 @@ export const textTools = {
     Number: '1. ',
 } as const;
 export type NoteBlock = {
-    kind: 'heading' | 'subheading' | 'key' | 'bullet' | 'number' | 'paragraph';
+    kind: 'heading' | 'subheading' | 'key' | 'bullet' | 'number' | 'paragraph' | 'code';
     text: string;
     marker?: string;
 };
 export function noteBlocks(body: string): NoteBlock[] {
-    return body
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .map((line) => {
-            const match = /^(#{1,3}|>|[-*•]|\d+[.)])\s+(.+)$/.exec(line);
-            if (!match) return { kind: 'paragraph', text: line };
-            const [, marker, text] = match;
-            if (marker === '###') return { kind: 'subheading', text };
-            if (marker.startsWith('#')) return { kind: 'heading', text };
-            if (marker === '>') return { kind: 'key', text };
-            if (/^\d/.test(marker)) return { kind: 'number', text, marker };
-            return { kind: 'bullet', text, marker: '•' };
-        });
+    function parse(line: string): NoteBlock {
+        const match = /^(#{1,3}|>|[-*•]|\d+[.)])\s+(.+)$/.exec(line);
+        if (!match) return { kind: 'paragraph', text: line };
+        const [, marker, text] = match;
+        if (marker === '###') return { kind: 'subheading', text };
+        if (marker.startsWith('#')) return { kind: 'heading', text };
+        if (marker === '>') return { kind: 'key', text };
+        if (/^\d/.test(marker)) return { kind: 'number', text, marker };
+        return { kind: 'bullet', text, marker: '•' };
+    }
+    const blocks: NoteBlock[] = [];
+    // Consecutive lines with a code prefix preserve spaces including Python indentation.
+    let code: string[] = [];
+    for (const line of body.split(/\r?\n/)) {
+        if (line.startsWith('| ')) {
+            code.push(line.slice(2));
+            continue;
+        }
+        if (code.length) {
+            blocks.push({ kind: 'code', text: code.join('\n') });
+            code = [];
+        }
+        if (line.trim()) blocks.push(parse(line.trim()));
+    }
+    if (code.length) blocks.push({ kind: 'code', text: code.join('\n') });
+    return blocks;
 }
 export function formatLines(body: string, start: number, end: number, prefix: string) {
     const from = start === 0 ? 0 : body.lastIndexOf('\n', start - 1) + 1;
