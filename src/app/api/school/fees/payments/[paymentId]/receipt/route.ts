@@ -24,15 +24,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         if (receipt.status !== 'COMPLETED') return NextResponse.json({ error: 'This payment has not been confirmed yet, so it has no receipt' }, { status: 400 });
 
         const { data: school } = await supabase.from('schools').select(FEE_SCHOOL_COLUMNS).eq('id', receipt.schoolId).maybeSingle();
+        const layout = request.nextUrl.searchParams.get('layout') === 'ledger' ? 'ledger' : 'standard';
         const pdf = await generateFeeReceiptPDF({
             school: feeSchool(school),
             receipt,
             verifyUrl: receiptVerifyUrl(new URL(request.url).origin, receipt.paymentId),
-        });
+        }, layout);
         return new NextResponse(new Uint8Array(pdf), {
             headers: {
                 'Content-Type': 'application/pdf',
-                'Content-Disposition': `inline; filename="receipt-${receipt.receiptNumber}.pdf"`,
+                'Content-Disposition': `inline; filename="receipt-${receipt.receiptNumber}${layout === 'ledger' ? '-ledger' : ''}.pdf"`,
                 'Cache-Control': 'private, no-store',
             },
         });

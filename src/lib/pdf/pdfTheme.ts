@@ -28,7 +28,8 @@ try {
 
 /** The app logo, resolved the same way as the fonts. */
 export const APP_LOGO = typeof window === 'undefined'
-    ? `${process.cwd()}/public/images/logo.png`
+    // React PDF treats a Windows drive letter as a remote URI scheme.
+    ? (process.platform === 'win32' ? './public/images/logo.png' : `${process.cwd()}/public/images/logo.png`)
     : '/images/logo.png';
 
 /** The product's two-tone wordmark colours ("skul" blue, "base" green). */

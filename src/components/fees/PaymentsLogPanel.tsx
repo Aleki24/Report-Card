@@ -1,12 +1,12 @@
 "use client";
 
+import { ReceiptChoice } from '@/components/fees/ReceiptChoice';
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Ban, Download, Receipt, Search } from 'lucide-react';
+import { Ban, Download, Search } from 'lucide-react';
 import { DataTable } from '@/components/ui';
 import { FEE_PAYMENT_METHODS, paymentCode } from '@/lib/fees';
 import { SCHOOL_TIME_ZONE } from '@/lib/dates';
-import { feeReceiptUrl as receiptUrl } from '@/lib/fee-account';
 import { formatCurrency, methodLabel, statusBadge, type PaymentLogRow } from './feesShared';
 
 interface PaymentsLogPanelProps {
@@ -194,16 +194,8 @@ export function PaymentsLogPanel({ termId, canVoid, onChanged, confirmVoid }: Pa
                 mobileTitleKey="student"
                 rowActions={p => (
                     <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                        {p.status === 'COMPLETED' && (
-                            <a
-                                className="btn-icon text-muted-foreground hover:text-foreground"
-                                href={receiptUrl(p.id)}
-                                target="_blank"
-                                rel="noreferrer"
-                                title="Download Receipt"
-                            >
-                                <Receipt size={14} />
-                            </a>
+                        {p.status === 'COMPLETED' && p.studentFeeId && (
+                            <ReceiptChoice id={p.id} number={p.receiptNumber} compact />
                         )}
                         {canVoid && p.status === 'COMPLETED' && p.studentFeeId && (
                             <button className="btn-icon text-destructive/80 hover:text-destructive" onClick={() => voidLogPayment(p)} title="Void Payment">

@@ -117,4 +117,4 @@ export function FeeFooter({ lines, qrDataUri, inset }: { lines: string[]; qrData
 export const docDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** "14 Oct 2026, 10:42" */
-export const docDateTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+export { receiptDateTime as docDateTime } from '../../fee-account';

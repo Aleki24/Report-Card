@@ -209,8 +209,12 @@ export function amountInWords(amount: number): string {
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Receipt dates follow the school day in Kenya even on a UTC server. */
+export const receiptDateTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Africa/Nairobi', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
 /** A payment's receipt (PDF). */
-export const feeReceiptUrl = (paymentId: string) => `/api/school/fees/payments/${paymentId}/receipt`;
+export const feeReceiptUrl = (paymentId: string, layout: 'standard' | 'ledger' = 'standard') =>
+    `/api/school/fees/payments/${paymentId}/receipt${layout === 'ledger' ? '?layout=ledger' : ''}`;
 
 /** A learner's fee statement (PDF). */
 export const feeStatementUrl = (studentId: string) => `/api/school/fees/accounts/${studentId}/statement`;

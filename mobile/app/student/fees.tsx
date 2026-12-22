@@ -1,6 +1,7 @@
+import { chooseReceipt } from '@/lib/receiptChoice';
 import { useDownload } from '@/lib/useDownload';
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { errorMessage, formatCurrency, formatDate, isOverdue } from '@/lib/format';
 import { spacing, fonts, makeStyles, useTheme } from '@/lib/theme';
@@ -119,17 +120,17 @@ function FeeHistory({ fee, canPay, onPay }: { fee: FeeRecord; canPay: boolean; o
     const [busy, setBusy] = useState<string | null>(null);
     const [downloadError, setDownloadError] = useState<string | null>(null);
 
-    const receipt = async (p: FeePayment) => {
+    const receipt = (p: FeePayment) => chooseReceipt(p, async (url, name) => {
         setBusy(p.id);
         setDownloadError(null);
         try {
-            await download(`/api/school/fees/payments/${p.id}/receipt`, `Receipt_${p.receiptNumber}.pdf`);
+            await download(url, name);
         } catch (err) {
             setDownloadError(errorMessage(err, 'Download failed'));
         } finally {
             setBusy(null);
         }
-    };
+    });
 
     return (
         <View style={{ padding: spacing.md, backgroundColor: colors.mutedBg }}>

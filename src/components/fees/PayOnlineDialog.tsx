@@ -1,10 +1,11 @@
 "use client";
 
+import { ReceiptChoice } from '@/components/fees/ReceiptChoice';
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Clock3, Receipt } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock3 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { PAYMENT_UNCONFIRMED_MESSAGE, PESAPAL_NOT_CONFIRMED_MESSAGE, paymentWaitStep, type PaymentProvider } from '@/lib/fees';
-import { feeReceiptUrl, formatKsh } from '@/lib/fee-account';
+import { formatKsh } from '@/lib/fee-account';
 import { normalizeMpesaPhone } from '@/lib/phone';
 
 /** The term being paid. */
@@ -225,9 +226,7 @@ export function PayOnlineDialog({ fee, provider, onClose, onSettled }: PayOnline
                             <p className="text-sm text-muted-foreground">The balance has been updated.</p>
                             <div className="mt-4 flex justify-center gap-2">
                                 {paidPaymentId && (
-                                    <a className="btn-secondary" href={feeReceiptUrl(paidPaymentId)} target="_blank" rel="noreferrer">
-                                        <Receipt className="size-4" aria-hidden="true" />View receipt
-                                    </a>
+                                    <ReceiptChoice id={paidPaymentId} />
                                 )}
                                 <button type="button" className="btn-primary" onClick={close}>Done</button>
                             </div>
