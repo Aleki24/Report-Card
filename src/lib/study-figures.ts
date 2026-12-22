@@ -489,12 +489,12 @@ const queues = plate(
         label(548, 173, 'In / out', 20) +
         at(272, 58, '<g transform="rotate(180)">' + right + '</g>') +
         at(521, 58, '<g transform="rotate(180)">' + right + '</g>') +
-        at(460, 165, both) +
+        at(468, 165, both) +
         series(
             3,
             (i) =>
                 tag(278 + 66 * i, 32, 60, String(i + 1), i === 0 ? mint : sky) +
-                tag(270 + 66 * i, 138, 60, String(i + 1), i === 2 ? sand : sky),
+                tag(261 + 66 * i, 138, 60, String(i + 1), i === 2 ? sand : sky),
         ),
 );
 const controls = plate(
@@ -549,8 +549,8 @@ const routing = plate(
         path('M500 124v42M292 124v42', 'none', blue) +
         tag(200, 166, 184, 'Access point', mint) +
         tag(419, 166, 163, 'Provider', sand) +
-        at(26, 135, signal) +
-        label(115, 239, 'Tablet') +
+        at(26, 168, signal) +
+        label(115, 260, 'Tablet') +
         path('M170 201h25', 'none', teal),
 );
 const combine = plate(
