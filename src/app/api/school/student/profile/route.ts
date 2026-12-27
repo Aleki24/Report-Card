@@ -31,6 +31,8 @@ export async function PATCH(request: NextRequest) {
         const body = await request.json();
         const supabase = createSupabaseAdmin();
 
+        if (body.avatar_url && (process.env.R2_PHOTOS === 'true' || String(body.avatar_url).includes('/api/school/photos/')))
+            return NextResponse.json({ error: 'Only staff can set a private photo.' }, { status: 403 });
         // Update phone on users table
         if (body.phone !== undefined) {
             const { error } = await supabase

@@ -106,6 +106,7 @@ export const attachmentTypeOf = (url: string): AttachmentMimeType | null => TYPE
 
 /** What /api/school/upload/sign answers: where to send the file, and where it will then be. */
 export interface SignedUpload {
+    protocol?: 'raw-v2';
     uploadUrl: string;
     headers: Record<string, string>;
     /** The file's type as the server resolved it (phones mislabel some files). */

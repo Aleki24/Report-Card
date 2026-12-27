@@ -1,4 +1,5 @@
 import { admissionInUse, DUPLICATE_ADMISSION } from '@/lib/school-identity';
+import { photoAllowed } from '@/lib/storage/photos';
 import { NextRequest, NextResponse } from 'next/server';
 import { revokeInviteCodes } from '@/lib/invite-codes';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
@@ -49,7 +50,7 @@ export async function PATCH(request: NextRequest) {
         // Verify the student belongs to this school
         const { data: student } = await supabaseAdmin
             .from('students')
-            .select('id, status, subject_combination_id, users!inner(school_id)')
+            .select('avatar_url, id, status, subject_combination_id, users!inner(school_id)')
             .eq('id', student_id)
             .eq('users.school_id', profile.school_id)
             .maybeSingle();
@@ -83,6 +84,8 @@ export async function PATCH(request: NextRequest) {
         if (date_of_birth !== undefined) studentUpdates.date_of_birth = date_of_birth || null;
         if (grade_stream_id !== undefined) studentUpdates.current_grade_stream_id = grade_stream_id || null;
         if (status !== undefined) studentUpdates.status = status;
+        if (!await photoAllowed(avatar_url, student.avatar_url, profile.school_id, caller.userId))
+            return NextResponse.json({ error: 'Invalid photo.' }, { status: 400 });
         if (avatar_url !== undefined) studentUpdates.avatar_url = avatar_url || null;
         if (pathway !== undefined) studentUpdates.pathway = pathway || null;
         if (track !== undefined) studentUpdates.track = track?.trim() || null;

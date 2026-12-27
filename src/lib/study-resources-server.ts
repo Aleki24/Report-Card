@@ -294,6 +294,8 @@ export async function recordReading(db: Db, current: Reader, raw: unknown) {
     return { chapter, finished };
 }
 
+// UUIDv8 marks new private objects. Existing UUIDv4 references stay on Supabase.
+const inR2 = (file: StudyFile) => file.id[14] === '8';
 const bucket = 'study-note-files';
 const objectName = (file: StudyFile) => file.id + '.' + file.extension;
 
@@ -319,11 +321,16 @@ export async function uploadStudyFile(db: Db, request: Request) {
             .trim()
             .slice(0, 90) || 'Study notes';
     const file: StudyFile = {
-        id: crypto.randomUUID(),
+        id: process.env.R2_STUDY === 'true' ? crypto.randomUUID().replace(/^(.{14})4/, (_, prefix) => prefix + '8') : crypto.randomUUID(),
         extension,
         name: base + '.' + extension,
         size: bytes.length,
     };
+    if (inR2(file)) {
+        const { objects } = await import('./storage/r2');
+        await objects(bucket).put(book + '/' + objectName(file), bytes, STUDY_FILE_TYPES[extension]);
+        return libraryResponse(file);
+    }
     const uploaded = await db.storage
         .from(bucket)
         .upload(book + '/' + objectName(file), bytes, { contentType: STUDY_FILE_TYPES[extension], upsert: false });
@@ -351,7 +358,11 @@ export async function downloadStudyFile(db: Db, current: Reader | null, request:
         if (staged.success) file = staged.data;
     }
     if (!file) throw missing();
-    const { data, error } = await db.storage.from(bucket).download(book + '/' + objectName(file));
+    const key = book + '/' + objectName(file);
+    const storage = await import('./storage/r2');
+    const privateBlob = inR2(file) ? new Blob([await storage.readBytes(bucket, key, STUDY_FILE_LIMIT)])
+        : await storage.historical(bucket, key, STUDY_FILE_LIMIT);
+    const { data, error } = privateBlob ? { data: privateBlob, error: null } : await db.storage.from(bucket).download(key);
     if (error || !data) throw missing();
     const bytes = new Uint8Array(await data.arrayBuffer());
     if (bytes.length !== file.size || studyFileKind(bytes) !== file.extension) throw missing();
@@ -374,6 +385,14 @@ async function checkFiles(db: Db, draft: Draft) {
     // so a pasted id cannot expose an object from another book.
     const bucketRef = db.storage.from(bucket);
     const pending = new Map(files.map((file) => [objectName(file), file]));
+    for (const [name, file] of pending) {
+        if (!inR2(file)) continue;
+        const { objects } = await import('./storage/r2');
+        const meta = await objects(bucket).head(draft.id + '/' + name);
+        if (meta.ContentLength !== file.size || meta.ContentType !== STUDY_FILE_TYPES[file.extension])
+            throw new HttpError(400, 'An attachment is unavailable.');
+        pending.delete(name);
+    }
     for (let offset = 0; pending.size; offset += 100) {
         const { data, error } = await bucketRef.list(draft.id, {
             limit: 100,

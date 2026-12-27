@@ -1,3 +1,7 @@
+import { fileTypeFromBuffer } from 'file-type';
+import { ownerTag } from '@/lib/storage/owner';
+import { objects } from '@/lib/storage/r2';
+import { photoReference } from '@/lib/storage/photos';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
@@ -47,13 +51,20 @@ export async function POST(request: NextRequest) {
     }
 
     const ext = file.type.split('/')[1] || 'jpg';
-    const timestamp = Date.now();
+    const timestamp = crypto.randomUUID();
     const fileName = `${profile.school_id}/${timestamp}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
 
+    if ((await fileTypeFromBuffer(buffer))?.mime !== file.type)
+      return NextResponse.json({ error: 'Invalid photo.' }, { status: 400 });
+    if (process.env.R2_PHOTOS === 'true') {
+      const key = profile.school_id + '/' + ownerTag(userId) + '_' + timestamp + '.' + ext;
+      await objects('photos').put(key, buffer, file.type);
+      return NextResponse.json({ success: true, url: photoReference(key) });
+    }
     const { error: uploadError } = await supabase.storage
       .from('photos')
-      .upload(fileName, buffer, { contentType: file.type, upsert: true });
+      .upload(fileName, buffer, { contentType: file.type, upsert: false });
 
     if (uploadError) {
       return NextResponse.json({ error: `Upload failed: ${uploadError.message}` }, { status: 500 });
@@ -62,8 +73,8 @@ export async function POST(request: NextRequest) {
     const { data: publicUrlData } = supabase.storage.from('photos').getPublicUrl(fileName);
 
     return NextResponse.json({ success: true, url: publicUrlData.publicUrl });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Unknown error';
+  } catch {
+    const message = 'Photo upload failed';
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

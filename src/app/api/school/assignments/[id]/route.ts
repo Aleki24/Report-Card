@@ -1,3 +1,4 @@
+import { claimHomework } from '@/lib/storage/homework';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
 import { internalError } from '@/lib/api-errors';
@@ -18,6 +19,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         const refsProblem = await assignmentRefsBelongToSchool(access.caller.schoolId as string, body.subject_id, body.grade_stream_id);
         if (refsProblem) return NextResponse.json({ error: refsProblem }, { status: 404 });
 
+        const previous = await createSupabaseAdmin().from('assignments').select('file_url').eq('id', id).maybeSingle();
+        if (!await claimHomework(body.file_url, access.caller.schoolId!, access.caller.userId, previous.data?.file_url)) return NextResponse.json({ error: 'Invalid attachment.' }, { status: 400 });
         const { data, error } = await createSupabaseAdmin()
             .from('assignments')
             .update(body)

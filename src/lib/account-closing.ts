@@ -6,7 +6,8 @@ import { revokeInviteCodes } from './invite-codes';
 const PHOTO_URL_MARKER = '/storage/v1/object/public/photos/';
 
 function photoPath(url: string | null | undefined): string | null {
-    const at = url?.indexOf(PHOTO_URL_MARKER) ?? -1;
+    if (!url || !process.env.NEXT_PUBLIC_SUPABASE_URL || !url.startsWith(process.env.NEXT_PUBLIC_SUPABASE_URL + PHOTO_URL_MARKER) || /[%?#]/.test(url)) return null;
+    const at = url.indexOf(PHOTO_URL_MARKER);
     return url && at >= 0 ? decodeURIComponent(url.slice(at + PHOTO_URL_MARKER.length).split('?')[0]) : null;
 }
 
@@ -18,17 +19,21 @@ function photoPath(url: string | null | undefined): string | null {
  * or school uses.
  */
 async function ownPhotoPath(supabase: SupabaseClient, userId: string, url: string | null | undefined): Promise<string | null> {
-    const path = photoPath(url);
-    if (!path || !url) return null;
+    if (!url) return null;
     const { data: me } = await supabase.from('users').select('school_id').eq('id', userId).maybeSingle();
+    if (!me?.school_id) return null;
+    const r2 = url.includes('/api/school/photos/') ? (await import('./storage/photos')).privatePhoto(url, me.school_id) : null;
+    const path = r2 ?? photoPath(url);
+    if (!path || !/^[\w-]+\/[\w-]+[.](jpeg|jpg|png|gif|webp)$/i.test(path)) return null;
     const [folder, file, ...rest] = path.split('/');
     if (!me?.school_id || folder !== me.school_id || !file || rest.length > 0) return null;
-    const [{ count: users }, { count: learners }, { count: schools }] = await Promise.all([
+    const [{ count: users }, { count: learners }, { count: schools }, { count: signatures }] = await Promise.all([
         supabase.from('users').select('id', { count: 'exact', head: true }).eq('avatar_url', url).neq('id', userId),
         supabase.from('students').select('id', { count: 'exact', head: true }).eq('avatar_url', url).neq('id', userId),
         supabase.from('schools').select('id', { count: 'exact', head: true }).eq('logo_url', url),
+        supabase.from('schools').select('id', { count: 'exact', head: true }).eq('principal_signature_url', url),
     ]);
-    return (users ?? 1) + (learners ?? 1) + (schools ?? 1) === 0 ? path : null;
+    return (users ?? 1) + (learners ?? 1) + (schools ?? 1) + (signatures ?? 1) === 0 ? (r2 ? 'r2:' + path : path) : null;
 }
 
 /**
@@ -65,7 +70,9 @@ export async function closeAccount(supabase: SupabaseClient, userId: string, rol
         if (error) return { error };
         const { error: photoError } = await supabase.from('students').update({ avatar_url: null }).eq('id', userId);
         if (photoError) return { error: photoError };
-        if (path) {
+        if (path?.startsWith('r2:')) {
+            await (await import('./storage/r2')).objects('photos').delete(path.slice(3)).catch(() => console.error('[closeAccount] private photo cleanup failed'));
+        } else if (path) {
             const { error: removeError } = await supabase.storage.from('photos').remove([path]);
             if (removeError) console.error('[closeAccount] photo not removed', userId, removeError);
         }

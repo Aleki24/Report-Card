@@ -1,3 +1,5 @@
+import { historical, readBytes } from '@/lib/storage/r2';
+import { MAX_PAPER_BYTES } from '@/lib/academics/exam-papers';
 import { NextResponse } from 'next/server';
 import { route, HttpError } from '@/lib/platform/access';
 import { audit } from '@/lib/platform/audit';
@@ -24,7 +26,11 @@ export const GET = route<Params>(
         if (!path) throw new HttpError(404, 'No file has been uploaded.');
 
         const db = createSupabaseAdmin();
-        const { data: blob, error } = await db.storage.from(BUCKET).download(path);
+        if (!path.startsWith(access.schoolId + '/') || path.split('/').includes('..')) throw new HttpError(404, 'Missing file.');
+        const privateBlob = path.startsWith(access.schoolId + '/r2/')
+            ? new Blob([await readBytes(BUCKET, path, MAX_PAPER_BYTES)])
+            : await historical(BUCKET, path, MAX_PAPER_BYTES);
+        const { data: blob, error } = privateBlob ? { data: privateBlob, error: null } : await db.storage.from(BUCKET).download(path);
         if (error || !blob) throw new Error(`download failed: ${error?.message}`);
 
         const { data: me } = await db.from('users').select('first_name, last_name').eq('id', access.userId).maybeSingle();

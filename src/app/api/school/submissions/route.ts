@@ -1,3 +1,4 @@
+import { claimHomework } from '@/lib/storage/homework';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
@@ -126,6 +127,7 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'Your teacher has already marked this work, so it can’t be changed.' }, { status: 409 });
         }
 
+        if (!await claimHomework(body.file_url, student.schoolId, student.userId)) return NextResponse.json({ error: 'Invalid attachment.' }, { status: 400 });
         const { data, error } = await supabase
             .from('assignment_submissions')
             .upsert({

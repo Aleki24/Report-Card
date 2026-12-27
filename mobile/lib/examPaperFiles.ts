@@ -30,7 +30,7 @@ export async function paperUploadForm(api: Api, files: PaperFiles): Promise<{ fi
     for (const [kind, file] of Object.entries(files) as [PaperFileKind, PickedFile | null][]) {
         if (!file) continue;
         const { data } = await api.post<{ data: SignedTarget & { field: string; path: string } }>('/api/academics/exam-papers/upload-url', {
-            kind, name: file.name, type: file.type, size: file.size ?? 0,
+            protocol: 2, kind, name: file.name, type: file.type, size: file.size ?? 0,
         });
         if (await api.putSigned(data, file)) fields[data.field] = data.path;
         else if ((file.size ?? 0) <= SERVER_UPLOAD_MAX_BYTES) inline[kind] = file;
