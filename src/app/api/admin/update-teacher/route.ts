@@ -1,3 +1,4 @@
+import { photoAllowed } from '@/lib/storage/photos';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { z } from 'zod';
@@ -47,7 +48,7 @@ export async function PATCH(request: NextRequest) {
         // Verify the teacher belongs to this school
         const { data: teacher } = await supabaseAdmin
             .from('users')
-            .select('id, school_id')
+            .select('avatar_url, id, school_id')
             .eq('id', teacher_id)
             .eq('school_id', profile.school_id)
             .maybeSingle();
@@ -61,6 +62,8 @@ export async function PATCH(request: NextRequest) {
         if (first_name !== undefined) userUpdates.first_name = first_name;
         if (last_name !== undefined) userUpdates.last_name = last_name;
         if (phone !== undefined) userUpdates.phone = phone || null;
+        if (!await photoAllowed(avatar_url, teacher.avatar_url, profile.school_id, userId))
+            return NextResponse.json({ error: 'Invalid photo.' }, { status: 400 });
         if (avatar_url !== undefined) userUpdates.avatar_url = avatar_url || null;
 
         if (Object.keys(userUpdates).length > 0) {

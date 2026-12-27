@@ -45,6 +45,7 @@ export const PATCH = route<Params>('exam paper update', { module: 'exam_papers',
         delete raw.print_status;
     }
 
+    let stale: string[] = [];
     const detailKeys = Object.keys(raw);
     const hasFiles = !!form && (['paper', 'scheme'] as const).some(k => formHasFile(form, k));
     if (detailKeys.length > 0 || hasFiles) {
@@ -54,11 +55,11 @@ export const PATCH = route<Params>('exam paper update', { module: 'exam_papers',
         await assertPaperRefs(values, access.schoolId);
         Object.assign(updates, values);
         if (form) {
-            const files = await storeFormFiles(form, access.schoolId, paper.id);
+            const files = await storeFormFiles(form, access.schoolId, access.userId, paper.id);
             Object.assign(updates, files);
             // Replaced files are removed so an old draft cannot leak later.
-            const stale = (['paper_path', 'scheme_path'] as const).filter(k => files[k] && paper[k]).map(k => paper[k] as string);
-            if (stale.length > 0) await createSupabaseAdmin().storage.from(BUCKET).remove(stale);
+            stale = (['paper_path', 'scheme_path'] as const).filter(k => files[k] && paper[k]).map(k => paper[k] as string);
+
         }
     }
     if (Object.keys(updates).length === 0) throw new HttpError(400, 'Nothing to update.');
@@ -70,6 +71,7 @@ export const PATCH = route<Params>('exam paper update', { module: 'exam_papers',
         .select(PAPER_SELECT)
         .single();
     if (error) throw error;
+    await removeUnused(stale, access.schoolId);
     await audit(access, 'update', 'exam_papers', paper.id, { fields: Object.keys(updates) });
     return data;
 });
@@ -80,9 +82,24 @@ export const DELETE = route<Params>('exam paper delete', { module: 'exam_papers'
     const own = paper.uploaded_by === access.userId && paper.status === 'DRAFT';
     if (!own && !access.can('exam_papers.manage')) throw new HttpError(403, 'Only draft papers can be deleted by their author.');
     const files = [paper.paper_path, paper.scheme_path].filter((p): p is string => !!p);
-    if (files.length > 0) await createSupabaseAdmin().storage.from(BUCKET).remove(files);
+
     const { error } = await createSupabaseAdmin().from('exam_papers').delete().eq('id', paper.id);
     if (error) throw error;
+    await removeUnused(files, access.schoolId);
     await audit(access, 'delete', 'exam_papers', paper.id);
     return { deleted: true };
 });
+
+async function removeUnused(paths: string[], school: string) {
+    const db = createSupabaseAdmin();
+    for (const path of paths) {
+        if (!path.startsWith(school + '/') || !/^[a-zA-Z0-9_./-]+$/.test(path) || path.includes('..')) continue;
+        const check = await db.from('exam_papers').select('id', { head: true, count: 'exact' })
+            .or('paper_path.eq.' + path + ',scheme_path.eq.' + path);
+        if (check.error || check.count !== 0) continue;
+        if (path.startsWith(school + '/r2/')) {
+            const { objects } = await import('@/lib/storage/r2');
+            await objects(BUCKET).delete(path);
+        } else await db.storage.from(BUCKET).remove([path]);
+    }
+}

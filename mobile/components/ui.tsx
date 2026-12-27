@@ -1,3 +1,4 @@
+import { usePhotoSource } from '@/lib/usePhotoSource';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { BillingBanner } from './BillingBanner';
 import {
@@ -676,11 +677,12 @@ export function DateStepper({ value, onChange, max }: { value: string; onChange:
 
 /** Initials on a coloured disc, or the person's photo when they have one. */
 export function Avatar({ label, size = 56, color: colorProp, uri }: { label: string; size?: number; color?: string; uri?: string | null }) {
+    const photo = usePhotoSource(uri);
     const { colors } = useTheme();
     const color = colorProp ?? colors.primary;
     const styles = useStyles();
     const frame = { width: size, height: size, borderRadius: size / 2 };
-    if (uri) return <Image source={{ uri }} style={[frame, { backgroundColor: colors.mutedBg }]} accessibilityLabel={label} />;
+    if (photo) return <Image source={photo} style={[frame, { backgroundColor: colors.mutedBg }]} accessibilityLabel={label} />;
     return (
         <View style={[styles.avatar, frame, { backgroundColor: color }]}>
             <Text style={[styles.avatarText, { fontSize: size * 0.36 }]}>{label}</Text>

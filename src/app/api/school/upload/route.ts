@@ -30,6 +30,20 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'Files must be 10 MB or smaller.' }, { status: 400 });
         }
 
+        // After the coordinated app update only the admin logo picker uses this
+        // form. Match the web settings inline image contract used by report PDFs.
+        if (process.env.R2_HOMEWORK === 'true') {
+            if (uploader.role !== 'ADMIN' || !type.startsWith('image/') || request.nextUrl.searchParams.get('purpose') !== 'logo')
+                return NextResponse.json({ error: 'Update the app to upload files.' }, { status: 426 });
+            const { fileTypeFromBuffer } = await import('file-type');
+            const input = Buffer.from(await file.arrayBuffer());
+            if ((await fileTypeFromBuffer(input))?.mime !== type)
+                return NextResponse.json({ error: 'Invalid logo.' }, { status: 400 });
+            const sharp = (await import('sharp')).default;
+            const logo = await sharp(input, { limitInputPixels: 25000000 })
+                .rotate().resize(256, 256, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+            return NextResponse.json({ success: true, url: 'data:image/png;base64,' + logo.toString('base64') });
+        }
         const { bucket, path: fileName } = attachmentTarget(uploader.schoolId, file.name, type);
         const buffer = Buffer.from(await file.arrayBuffer());
 

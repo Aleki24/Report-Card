@@ -1,3 +1,5 @@
+import { objects, readBytes } from '../storage/r2';
+import { ownerTag } from '../storage/owner';
 import { z } from 'zod';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
 import { HttpError, assertInSchool, type Access } from '@/lib/platform/access';
@@ -5,7 +7,7 @@ import { optionalCount, optionalDateTime, optionalText, optionalUuid, text, uuid
 import { resolveAttachmentType } from '@/lib/attachments';
 import { DUTIES, grantAllows, isDutyKey } from '@/lib/platform/permissions';
 import type { ModuleKey } from '@/lib/platform/modules';
-import { MAX_PAPER_BYTES, PAPER_FILE_KINDS, PAPER_MIME_TYPES, bytesMatchPaperType, type PaperFileKind, type PaperModerator, type PaperStatus } from './exam-papers';
+import { MAX_PAPER_BYTES, PAPER_FILE_KINDS, PAPER_MIME_TYPES, paperTypeForPath, bytesMatchPaperType, type PaperFileKind, type PaperModerator, type PaperStatus } from './exam-papers';
 
 export const BUCKET = 'exam-papers';
 
@@ -86,10 +88,18 @@ export async function storePaperFile(file: File, schoolId: string, paperId: stri
     const type = paperFileType(file.name, file.type);
     if (!type) throw new HttpError(400, 'Upload a PDF or Word document.');
     if (file.size > MAX_PAPER_BYTES) throw new HttpError(400, 'Files must be 15 MB or smaller.');
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const name = kind + '-' + crypto.randomUUID() + '.' + PAPER_MIME_TYPES[type];
+    if (!bytesMatchPaperType(bytes, name)) throw new HttpError(400, 'Invalid paper type.');
+    if (process.env.R2_EXAMS === 'true') {
+        const key = schoolId + '/r2/' + paperId + '/' + name;
+        await objects(BUCKET).put(key, bytes, type);
+        return key;
+    }
     const path = `${schoolId}/${paperId}/${kind}-${Date.now()}.${PAPER_MIME_TYPES[type]}`;
     const { error } = await createSupabaseAdmin().storage
         .from(BUCKET)
-        .upload(path, Buffer.from(await file.arrayBuffer()), { contentType: type, upsert: false });
+        .upload(path, bytes, { contentType: type, upsert: false });
     if (error) throw new Error(`storage upload failed: ${error.message}`);
     return path;
 }
@@ -101,7 +111,21 @@ export const stagedField = (kind: PaperFileKind) => `${kind}_upload`;
  * Checks a file uploaded straight to storage: it must be this school's, in
  * the staging folder, for this kind of file, and really there.
  */
-async function claimStagedFile(path: string, schoolId: string, kind: PaperFileKind): Promise<string> {
+async function claimStagedFile(path: string, schoolId: string, userId: string, kind: PaperFileKind): Promise<string> {
+    if (path.startsWith(schoolId + '/r2/')) {
+        const parts = path.split('/');
+        const size = Number(parts[3]);
+        if (parts.length !== 6 || parts[2] !== ownerTag(userId) || !Number.isSafeInteger(size) || size < 1 || size > MAX_PAPER_BYTES ||
+            !/^[0-9a-f-]{36}$/.test(parts[4]) || !new RegExp('^' + kind + '[.](pdf|docx?)$').test(parts[5]))
+            throw new HttpError(400, 'Invalid upload.');
+        const bytes = await readBytes(BUCKET, path, MAX_PAPER_BYTES);
+        if (bytes.length !== size || !bytesMatchPaperType(bytes, path)) throw new HttpError(400, 'Invalid paper.');
+        // Never persist the writable staging key. A late PUT cannot replace a claimed paper.
+        const key = schoolId + '/r2/claimed/' + crypto.randomUUID() + '/' + parts[5];
+        await objects(BUCKET).put(key, bytes, paperTypeForPath(path)!);
+        return key;
+    }
+    if (process.env.R2_EXAMS === 'true') throw new HttpError(400, 'Attach the file again.');
     const match = new RegExp(`^${schoolId}/staged/([0-9a-f-]{36})/${kind}\\.(pdf|docx?)$`).exec(path);
     if (!match) throw new HttpError(400, 'That upload is not valid. Attach the file again.');
     const storage = createSupabaseAdmin().storage.from(BUCKET);
@@ -128,13 +152,13 @@ async function claimStagedFile(path: string, schoolId: string, kind: PaperFileKi
  * straight to storage (`paper_upload` / `scheme_upload`), and returns the
  * columns to update.
  */
-export async function storeFormFiles(form: FormData, schoolId: string, paperId: string): Promise<Record<string, string>> {
+export async function storeFormFiles(form: FormData, schoolId: string, userId: string, paperId: string): Promise<Record<string, string>> {
     const updates: Record<string, string> = {};
     for (const kind of PAPER_FILE_KINDS) {
         const file = form.get(kind);
         const staged = form.get(stagedField(kind));
         if (file instanceof File && file.size > 0) updates[`${kind}_path`] = await storePaperFile(file, schoolId, paperId, kind);
-        else if (typeof staged === 'string' && staged) updates[`${kind}_path`] = await claimStagedFile(staged, schoolId, kind);
+        else if (typeof staged === 'string' && staged) updates[`${kind}_path`] = await claimStagedFile(staged, schoolId, userId, kind);
     }
     return updates;
 }

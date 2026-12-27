@@ -1,3 +1,4 @@
+import { claimHomework } from '@/lib/storage/homework';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
 import { getCaller } from '@/lib/auth-server';
@@ -110,6 +111,7 @@ export async function POST(request: NextRequest) {
         const refsProblem = await assignmentRefsBelongToSchool(schoolId, body.subject_id, body.grade_stream_id);
         if (refsProblem) return NextResponse.json({ error: refsProblem }, { status: 404 });
 
+        if (!await claimHomework(body.file_url, schoolId, userId)) return NextResponse.json({ error: 'Invalid attachment.' }, { status: 400 });
         const { data, error } = await createSupabaseAdmin()
             .from('assignments')
             .insert({ school_id: schoolId, created_by: userId, ...body })

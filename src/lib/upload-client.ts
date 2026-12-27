@@ -9,17 +9,17 @@ export async function uploadAttachment(file: File): Promise<string> {
     const signRes = await fetch('/api/school/upload/sign', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: file.name, type: file.type, size: file.size }),
+        body: JSON.stringify({ protocol: 2, name: file.name, type: file.type, size: file.size }),
     });
     const signed: unknown = await signRes.json().catch(() => null);
     if (!signRes.ok) throw new Error(apiErrorMessage(signed, 'The attachment did not upload.'));
-    const { uploadUrl, headers, type, url } = signed as SignedUpload;
+    const { uploadUrl, headers, type, url, protocol } = signed as SignedUpload;
 
 
-    const sent = await putSignedFile({ uploadUrl, headers, type }, file);
+    const sent = await putSignedFile({ uploadUrl, headers, type, protocol }, file);
     if (sent) return url;
 
-    if (file.size > SERVER_UPLOAD_MAX_BYTES) throw new Error('The attachment did not upload. Check your connection and try again.');
+    if (protocol || file.size > SERVER_UPLOAD_MAX_BYTES) throw new Error('The attachment did not upload. Check your connection and try again.');
     const fd = new FormData();
     fd.append('file', file);
     const res = await fetch('/api/school/upload', { method: 'POST', body: fd });
@@ -29,7 +29,11 @@ export async function uploadAttachment(file: File): Promise<string> {
 }
 
 /** Sends a file to a signed upload link, with the body supabase-js uses; false if it did not arrive. */
-export async function putSignedFile(signed: Pick<SignedUpload, 'uploadUrl' | 'headers' | 'type'>, file: File): Promise<boolean> {
+export async function putSignedFile(signed: Pick<SignedUpload, 'uploadUrl' | 'headers' | 'type' | 'protocol'>, file: File): Promise<boolean> {
+    if (signed.protocol === 'raw-v2') {
+        const res = await fetch(signed.uploadUrl, { method: 'PUT', headers: signed.headers, body: file }).catch(() => null);
+        return !!res?.ok;
+    }
     const body = new FormData();
     body.append('cacheControl', '3600');
     body.append('', new Blob([file], { type: signed.type }), file.name);
@@ -46,7 +50,7 @@ export async function paperFileField(kind: 'paper' | 'scheme', file: File): Prom
     const res = await fetch('/api/academics/exam-papers/upload-url', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, name: file.name, type: file.type, size: file.size }),
+        body: JSON.stringify({ protocol: 2, kind, name: file.name, type: file.type, size: file.size }),
     });
     const json: unknown = await res.json().catch(() => null);
     if (!res.ok) throw new Error(apiErrorMessage(json, 'The file did not upload.'));

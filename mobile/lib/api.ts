@@ -245,7 +245,7 @@ async function downloadInBrowser(url: string, token: string | null, fileName: st
 
 const MAX_UPLOAD_BYTES = ASSIGNMENT_UPLOAD_MAX_BYTES;
 /** Where and how to send a file to a signed upload link. */
-export type SignedTarget = Pick<SignedUpload, 'uploadUrl' | 'headers' | 'type'>;
+export type SignedTarget = Pick<SignedUpload, 'uploadUrl' | 'headers' | 'type' | 'protocol'>;
 const WRONG_ATTACHMENT = 'Choose an image, PDF, Word, PowerPoint, Excel or text file.';
 
 /** An uploaded attachment: where it lives and what it was called on the phone. */
@@ -296,6 +296,11 @@ export function useApi(): Api {
         };
         // The body supabase-js sends to a signed upload link; false if the file did not arrive.
         const putSigned = async (signed: SignedTarget, file: PickedFile): Promise<boolean> => {
+            if (signed.protocol === 'raw-v2') {
+                const body = file.blob ?? await new File(file.uri).arrayBuffer();
+                const result = await fetch(signed.uploadUrl, { method: 'PUT', headers: signed.headers, body }).catch(() => null);
+                return !!result?.ok;
+            }
             const body = new FormData();
             body.append('cacheControl', '3600');
             appendFile(body, '', file, signed.type);
@@ -335,9 +340,9 @@ export function useApi(): Api {
         // the full 10 MB works; small files fall back to the server if that fails.
         const uploadAttachment = async (picked: PickedFile, types: readonly string[]): Promise<UploadedFile> => {
             const file = checkPicked(picked, types, WRONG_ATTACHMENT);
-            const signed = await send<SignedUpload>('POST', '/api/school/upload/sign', { name: file.name, type: file.type, size: file.size ?? 0 });
+            const signed = await send<SignedUpload>('POST', '/api/school/upload/sign', { protocol: 2, name: file.name, type: file.type, size: file.size ?? 0 });
             if (await putSigned(signed, file)) return { url: signed.url, name: file.name };
-            if ((file.size ?? 0) > SERVER_UPLOAD_MAX_BYTES) throw new ApiError('Upload failed. Check your connection and try again.', 0);
+            if (signed.protocol || (file.size ?? 0) > SERVER_UPLOAD_MAX_BYTES) throw new ApiError('Upload failed. Check your connection and try again.', 0);
             return uploadPicked(file, types, '/api/school/upload', WRONG_ATTACHMENT);
         };
 
@@ -359,7 +364,7 @@ export function useApi(): Api {
             pickFile,
             sendForm,
             putSigned,
-            pickAndUploadImage: async (path = '/api/school/upload') => {
+            pickAndUploadImage: async (path = '/api/school/upload?purpose=logo') => {
                 const picked = await pickFile(IMAGE_TYPES);
                 return picked ? (await uploadPicked(picked, IMAGE_TYPES, path, 'Choose a JPEG, PNG, GIF or WebP image.')).url : null;
             },

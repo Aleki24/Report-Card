@@ -50,7 +50,7 @@ export const POST = route('exam papers create', { module: 'exam_papers', permiss
     if (error || !created) throw error ?? new Error('insert failed');
 
     try {
-        const files = await storeFormFiles(form, access.schoolId, created.id);
+        const files = await storeFormFiles(form, access.schoolId, access.userId, created.id);
         const { data, error: updateError } = await db.from('exam_papers').update(files).eq('id', created.id).select(PAPER_SELECT).single();
         if (updateError) throw updateError;
         if (submit) {

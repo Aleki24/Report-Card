@@ -10,7 +10,7 @@ export interface ViewableFile {
 
 /** A homework attachment or hand-in, from its stored link. */
 export const viewableAttachment = (url: string): ViewableFile => ({
-    source: { kind: 'url', url },
+    source: /^https:\/\/[^/]+\/api\/school\/attachments\//.test(url) ? { kind: 'api', path: new URL(url).pathname } : { kind: 'url', url },
     name: attachmentName(url),
     type: attachmentTypeOf(url),
 });

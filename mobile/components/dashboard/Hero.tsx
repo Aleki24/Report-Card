@@ -1,3 +1,4 @@
+import { usePhotoSource } from '@/lib/usePhotoSource';
 import React from 'react';
 import { BillingBanner } from '@/components/BillingBanner';
 import { Screen } from '@/components/ui';
@@ -116,14 +117,15 @@ export function ProfileBar() {
     const styles = useStyles();
     const router = useRouter();
     const user = useOptionalCurrentUser();
+    const photo = usePhotoSource(user?.avatarUrl);
     if (!user?.profile) return null;
-    const { profile, avatarUrl, schoolName, schoolLogoUrl, role } = user;
+    const { profile, schoolName, schoolLogoUrl, role } = user;
     const title = profile.job_title?.trim() || roleLabel(role);
     return (
         <View style={styles.identity}>
             <PressScale onPress={() => router.push(profileHref(role))} style={styles.avatarRing} accessibilityRole="link" accessibilityLabel="Your profile">
-                {avatarUrl
-                    ? <Image source={{ uri: avatarUrl }} style={styles.avatar} accessibilityIgnoresInvertColors />
+                {photo
+                    ? <Image source={photo} style={styles.avatar} accessibilityIgnoresInvertColors />
                     : <View style={[styles.avatar, styles.avatarBlank]}><Text style={styles.avatarText}>{initialsOf(profile.first_name, profile.last_name)}</Text></View>}
                 <View style={styles.onlineDot} />
             </PressScale>
