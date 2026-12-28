@@ -1,9 +1,13 @@
 {
     "$schema": "https://openapi.vercel.sh/vercel.json",
-    "regions": ["lhr1"],
+    "regions": [
+        "lhr1"
+    ],
     "git": {
         "deploymentEnabled": {
-            "claude/**": false
+            "claude/**": false,
+            "isolation/r2-exam-82c186b-a7394": false
         }
-    }
+    },
+    "ignoreCommand": "exit 0"
 }
