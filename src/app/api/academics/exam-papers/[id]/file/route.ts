@@ -1,8 +1,9 @@
+import { examArchive } from '@/lib/storage/exam-archive';
 import { NextResponse } from 'next/server';
 import { route, HttpError } from '@/lib/platform/access';
 import { audit } from '@/lib/platform/audit';
 import { createSupabaseAdmin } from '@/lib/supabase-admin';
-import { bytesMatchPaperType, canOpenFiles, PAPER_FILE_KINDS, paperTypeForPath, type PaperFileKind } from '@/lib/academics/exam-papers';
+import { MAX_PAPER_BYTES, bytesMatchPaperType, canOpenFiles, PAPER_FILE_KINDS, paperTypeForPath, type PaperFileKind } from '@/lib/academics/exam-papers';
 import { BUCKET, loadPaper } from '@/lib/academics/exam-papers-server';
 import { watermarkPdf } from '@/lib/academics/watermark';
 
@@ -24,14 +25,17 @@ export const GET = route<Params>(
         if (!path) throw new HttpError(404, 'No file has been uploaded.');
 
         const db = createSupabaseAdmin();
-        const { data: blob, error } = await db.storage.from(BUCKET).download(path);
+        if (!path.startsWith(access.schoolId + '/') || path.split('/').some(p => !p || p === '.' || p === '..'))
+            throw new HttpError(404, 'Missing file.');
+        const archive = await examArchive(access.schoolId, path, MAX_PAPER_BYTES);
+        const { data: blob, error } = archive ? { data: archive, error: null } : await db.storage.from(BUCKET).download(path);
         if (error || !blob) throw new Error(`download failed: ${error?.message}`);
 
         const { data: me } = await db.from('users').select('first_name, last_name').eq('id', access.userId).maybeSingle();
         const who = `${me?.first_name ?? ''} ${me?.last_name ?? ''}`.trim() || access.userId;
         const stamp = `CONFIDENTIAL · ${who} · ${new Date().toLocaleString('en-KE', { timeZone: 'Africa/Nairobi' })}`;
 
-        const isPdf = path.endsWith('.pdf');
+        const isPdf = path.toLowerCase().endsWith('.pdf');
         let bytes = new Uint8Array(await blob.arrayBuffer());
         // Served under the app's own address, so it must really be the
         // document it claims to be: a page renamed .pdf would otherwise run
@@ -42,7 +46,7 @@ export const GET = route<Params>(
         }
         if (isPdf) {
             try { bytes = new Uint8Array(await watermarkPdf(bytes, stamp)); }
-            catch (err) { console.error('[exam paper watermark]', err); }
+            catch { throw new HttpError(422, 'Unable to watermark this PDF. Ask for a new copy.'); }
         }
         await audit(access, 'download', 'exam_papers', paper.id, { kind: kind as PaperFileKind, watermarked: isPdf });
 

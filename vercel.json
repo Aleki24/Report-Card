@@ -5,9 +5,8 @@
     ],
     "git": {
         "deploymentEnabled": {
-            "claude/**": false,
-            "isolation/r2-exam-82c186b-a7394": false
+            "claude/**": false
         }
     },
-    "ignoreCommand": "exit 0"
+    "buildCommand": "node scripts/verify-isolated-preview.cjs && node --test tests/exam-archive.test.mjs && npm run build"
 }
