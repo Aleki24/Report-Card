@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 
-// Pinned from the exact verified RC5.1 learner archive; private PDF bytes are never in the public catalog.
+// Pinned from the exact verified RC5.1 cover-inclusive learner archive; private PDF bytes are never in the public catalog.
 const editions = new Map<string, {bytes: number; sha256: string}>([
-  ['g10-core-mathematics', { bytes: 5030703, sha256: '10a5d757c7e74afde0290220df7ba709dc0d1077de985ffcdb4458bdd5a80ec2' }],
-  ['g10-computer-studies', { bytes: 6055052, sha256: '8790373eba37dbd43de6879ad0b8829fb07236536ff879894b11bcf7649e21c4' }],
+  ['g10-core-mathematics', { bytes: 1865896, sha256: '9315b12f432872b3ec59ba2c464c0b84904bf3af6d8b10b2d12c70aa002e2993' }],
+  ['g10-computer-studies', { bytes: 4598034, sha256: '1b4492a58c8560ae802d569a6ef38aaa595068efc6c16f1ffe7292b59eb31afe' }],
 ]);
 
 type Providers = {

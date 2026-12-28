@@ -78,9 +78,11 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'Please check 
 export default function ResourceLibrary({
     owner = false,
     initialSubject = '',
+    bookLibraryHref = '/dashboard/learning-resources',
 }: {
     owner?: boolean;
     initialSubject?: string;
+    bookLibraryHref?: string;
 }) {
     const url = libraryUrl(owner);
     const [library, setLibrary] = useState<Library>();
@@ -407,7 +409,7 @@ export default function ResourceLibrary({
                     )
                 }
             />
-            <PublicBooksLink />
+            <PublicBooksLink href={bookLibraryHref} />
             {alert}
             {notice && (
                 <p className="text-sm font-semibold text-emerald-600" role="status">

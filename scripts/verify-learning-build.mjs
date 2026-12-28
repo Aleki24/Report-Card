@@ -29,4 +29,9 @@ for (const book of books) {
     assert(reader.includes('id="' + anchor + '"'));
   }
 }
+for (const prefix of ['dashboard','student','parent']) {
+  const routes=JSON.parse(readFileSync('.next/prerender-manifest.json','utf8')).routes;
+  assert(Object.hasOwn(routes,'/'+prefix+'/learning-resources'));
+  for (const book of books) assert(Object.hasOwn(routes,'/'+prefix+'/learning-resources/read/'+book.id));
+}
 console.log('Verified homepage, supplemental catalog, 31 chapter targets, both readers and Premium controls, exams and teacher tools');

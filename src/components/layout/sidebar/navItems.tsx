@@ -61,10 +61,9 @@ const assignments: NavItem = { label: 'Assignments', shortLabel: 'Tasks', href: 
 const users: NavItem = { label: 'Users', href: '/dashboard/users', ...PAGE_ACCESS.users, icon: icon(I.users) };
 const settings: NavItem = { label: 'Settings', href: '/dashboard/settings', ...PAGE_ACCESS.settings, icon: icon(I.settings) };
 const myResults: NavItem = { label: 'My Results', href: '/student/results', ...PAGE_ACCESS.myResults, icon: icon(I.results) };
-const publicBooks: NavItem = {
-    label: 'Learning resources', href: '/learning-resources', icon: icon(I.subjects),
-    roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER', 'STAFF', 'STUDENT', 'PARENT', 'PENDING'],
-};
+const staffBooks: NavItem = { label: 'Learning resources', href: '/dashboard/learning-resources', icon: icon(I.subjects), roles: ['ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER', 'STAFF', 'PENDING'] };
+const studentBooks: NavItem = { label: 'Learning resources', href: '/student/learning-resources', icon: icon(I.subjects), roles: ['STUDENT'] };
+const parentBooks: NavItem = { label: 'Learning resources', href: '/parent/learning-resources', icon: icon(I.subjects), roles: ['PARENT'] };
 const resources: NavItem = { label: 'School resources', href: '/dashboard/resources', ...PAGE_ACCESS.resources, icon: icon(I.subjects) };
 const myResources: NavItem = { label: 'School resources', href: '/student/resources', ...PAGE_ACCESS.myResources, icon: icon(I.subjects) };
 const mySubjects: NavItem = { label: 'My Subjects', href: '/student/subjects', ...PAGE_ACCESS.mySubjects, icon: icon(I.subjects) };
@@ -79,7 +78,7 @@ const parentHelp: NavItem = { label: 'Help & guide', shortLabel: 'Help', href: '
 
 /** Flat list (legacy consumers + search). */
 const groups: NavGroup[] = [
-    { title: null, items: [dashboard, studentDashboard, parentHome, publicBooks, myResults, mySubjects, myResources, myTimetable, myAttendance, myFees] },
+    { title: null, items: [dashboard, studentDashboard, parentHome, staffBooks, studentBooks, parentBooks, myResults, mySubjects, myResources, myTimetable, myAttendance, myFees] },
     { title: 'Academics', items: [examsMarks, resources, reports, attendance, analytics, calendar, timetable, examPapers, lessonRecords, cbc] },
     { title: 'School', items: [people, myStudents, parentAccounts, classes, subjects] },
     { title: 'Finance', items: [fees, billing, expenses] },

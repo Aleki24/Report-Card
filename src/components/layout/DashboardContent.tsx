@@ -44,40 +44,44 @@ export default function DashboardContent({ children }: { children: React.ReactNo
 
     const sidebarWidth = collapsed ? 80 : 260;
 
+    const isLearningPath = /^\/(dashboard|student|parent)\/learning-resources(?:\/|$)/.test(pathname);
+    const isLearningReader = /^\/(dashboard|student|parent)\/learning-resources\/read\//.test(pathname);
     const needsSchoolSetup = role === 'PENDING' || (role === 'ADMIN' && profile && schoolOnboardingCompleted === false);
 
     // Pages are only ever linked for the roles that can use them, but a typed
     // URL, bookmark or stale link could still open, say, Fees as a student and
     // show a page whose every request is refused. Send such visits home.
-    const isForbiddenPath = !ownerPage && !loading && !!role && !needsSchoolSetup && !canAccessPath(pathname, { role, can, hasModule });
+    const isForbiddenPath = !ownerPage && !loading && !!role && (!needsSchoolSetup || isLearningPath) && !canAccessPath(pathname, { role, can, hasModule });
 
     // Decide the destination before mounting a page with its own school redirects.
     const onboarding = pathname === '/dashboard/onboarding';
-    const openOwner = ownerCandidate && !ownerPage &&
+    const openOwner = ownerCandidate && !ownerPage && !isLearningPath &&
         (onboarding || (!loading && (needsSchoolSetup || !profile?.school_id)));
 
     React.useEffect(() => {
         if (!isLoaded || ownerPage || (ownerCandidate && loading)) return;
         if (openOwner) {
             router.replace(PLATFORM_BILLING_PATH);
-        } else if (!loading && needsSchoolSetup && !onboarding) {
+        } else if (!loading && needsSchoolSetup && !onboarding && !isLearningPath) {
             router.replace('/dashboard/onboarding');
         } else if (isForbiddenPath) {
             router.replace(homePathForRole(role));
         }
-    }, [isLoaded, ownerCandidate, loading, needsSchoolSetup, isForbiddenPath, onboarding, role, router, ownerPage, openOwner]);
+    }, [isLoaded, ownerCandidate, loading, needsSchoolSetup, isForbiddenPath, onboarding, isLearningPath, role, router, ownerPage, openOwner]);
 
-    if (!isLoaded || openOwner || (!ownerPage && (loading || (needsSchoolSetup && !onboarding)))) return <ContentSkeleton />;
+    if (!isLoaded || openOwner || (!ownerPage && (loading || (needsSchoolSetup && !onboarding && !isLearningPath)))) return <ContentSkeleton />;
 
-    if (ownerPage) {
+    if (isLearningReader && !isForbiddenPath) return children;
+
+    if (ownerPage || (isLearningPath && !isForbiddenPath && (needsSchoolSetup || (ownerCandidate && !profile?.school_id)))) {
         return <div key={user?.id} className="min-h-screen bg-background font-sans text-foreground [&_main_button]:min-h-10">
             <header className="border-b border-border bg-card">
                 <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-                    <Link href={PLATFORM_BILLING_PATH} className="flex items-center gap-3" aria-label="Skulbase owner dashboard">
+                    <Link href={ownerCandidate ? PLATFORM_BILLING_PATH : '/dashboard/onboarding'} className="flex items-center gap-3" aria-label="Skulbase account dashboard">
                         <span className="text-xl font-extrabold tracking-tight text-primary">Skul<span className="text-green-600 dark:text-green-400">base</span></span>
-                        <span className="border-l border-border pl-3 text-sm font-semibold text-muted-foreground">Owner</span>
+                        <span className="border-l border-border pl-3 text-sm font-semibold text-muted-foreground">{ownerCandidate?'Owner':'My account'}</span>
                     </Link>
-                    <OwnerAccount />
+                    <div className="flex items-center gap-3"><Link href="/dashboard/learning-resources" className="text-sm font-semibold text-primary">My library</Link><OwnerAccount /></div>
                 </div>
             </header>
             <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
@@ -104,7 +108,7 @@ export default function DashboardContent({ children }: { children: React.ReactNo
                 <div className="mx-auto w-full max-w-7xl empty:hidden"><PreviewBanner />{pathname === '/dashboard' && ownerShortcut}<OwnerPendingNotice /><BillingNotice /></div>
                 {isForbiddenPath
                     ? <ContentSkeleton />
-                    : role === 'STUDENT' && studentRecordMissing ? <StudentRecordMissing /> : children}
+                    : role === 'STUDENT' && studentRecordMissing && !isLearningPath ? <StudentRecordMissing /> : children}
             </main>
         </div>
     );
