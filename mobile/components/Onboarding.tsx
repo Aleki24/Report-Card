@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSignOut } from '@/lib/useSignOut';
+import { LearningResources } from './LearningResources';
 import { DateField } from './DateField';
 import { StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -45,6 +46,7 @@ export function Onboarding() {
     const [state, setState] = useState<OnboardingState>(initialOnboarding);
     const [grades, setGrades] = useState<StandardGrade[]>([]);
     const [code, setCode] = useState(handedOff ?? '');
+    const [reading, setReading] = useState(false);
     const [busy, setBusy] = useState(false);
 
     useEffect(() => {
@@ -124,11 +126,14 @@ export function Onboarding() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [handedOff]);
 
+    if (reading) return <LearningResources onClose={() => setReading(false)} />;
+
     const frame = (body: React.ReactNode) => (
         <SafeAreaView style={styles.safe}>
             <KeyboardAwareScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" bottomOffset={spacing.xl}>
                 <View style={styles.content}>
                     {body}
+                    <Button variant="secondary" label="Learning Resources" disabled={busy} onPress={() => setReading(true)} />
                     <View style={{ marginTop: spacing.lg }}><Button variant="ghost" label={signingOut ? 'Signing out…' : 'Sign out'} loading={signingOut} onPress={() => void signOut()} /></View>
                 </View>
             </KeyboardAwareScrollView>

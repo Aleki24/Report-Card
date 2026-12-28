@@ -1,14 +1,15 @@
 {
   "schema": "skulbase.static-books.v1",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.3",
   "access": "free",
+  "download_access": "premium",
   "grade": 10,
   "category": "study_notes",
   "books": [
     {
       "id": "g10-core-mathematics",
       "title": "Core Mathematics",
-      "pages": 123,
+      "pages": 155,
       "chapters": [
         {
           "id": "g10-core-mathematics-ch-1-1",
@@ -17,7 +18,7 @@
           "title": "Real Numbers",
           "anchor": "ch-1-1",
           "page": 2,
-          "pages": 10
+          "pages": 15
         },
         {
           "id": "g10-core-mathematics-ch-1-2",
@@ -25,8 +26,8 @@
           "number": 2,
           "title": "Indices and Logarithms",
           "anchor": "ch-1-2",
-          "page": 12,
-          "pages": 16
+          "page": 17,
+          "pages": 17
         },
         {
           "id": "g10-core-mathematics-ch-1-3",
@@ -34,8 +35,8 @@
           "number": 3,
           "title": "Quadratic Expressions and Equations I",
           "anchor": "ch-1-3",
-          "page": 28,
-          "pages": 11
+          "page": 34,
+          "pages": 12
         },
         {
           "id": "g10-core-mathematics-ch-2-1",
@@ -43,8 +44,8 @@
           "number": 4,
           "title": "Similarity and Enlargement",
           "anchor": "ch-2-1",
-          "page": 39,
-          "pages": 8
+          "page": 46,
+          "pages": 10
         },
         {
           "id": "g10-core-mathematics-ch-2-2",
@@ -52,8 +53,8 @@
           "number": 5,
           "title": "Reflection and Congruence",
           "anchor": "ch-2-2",
-          "page": 47,
-          "pages": 7
+          "page": 56,
+          "pages": 9
         },
         {
           "id": "g10-core-mathematics-ch-2-3",
@@ -61,8 +62,8 @@
           "number": 6,
           "title": "Rotation",
           "anchor": "ch-2-3",
-          "page": 54,
-          "pages": 7
+          "page": 65,
+          "pages": 9
         },
         {
           "id": "g10-core-mathematics-ch-2-4",
@@ -70,8 +71,8 @@
           "number": 7,
           "title": "Trigonometry I",
           "anchor": "ch-2-4",
-          "page": 61,
-          "pages": 7
+          "page": 74,
+          "pages": 9
         },
         {
           "id": "g10-core-mathematics-ch-2-5",
@@ -79,8 +80,8 @@
           "number": 8,
           "title": "Area of Polygons",
           "anchor": "ch-2-5",
-          "page": 68,
-          "pages": 7
+          "page": 83,
+          "pages": 10
         },
         {
           "id": "g10-core-mathematics-ch-2-6",
@@ -88,8 +89,8 @@
           "number": 9,
           "title": "Area of a Part of a Circle",
           "anchor": "ch-2-6",
-          "page": 75,
-          "pages": 7
+          "page": 93,
+          "pages": 9
         },
         {
           "id": "g10-core-mathematics-ch-2-7",
@@ -97,8 +98,8 @@
           "number": 10,
           "title": "Surface Area and Volume of Solids",
           "anchor": "ch-2-7",
-          "page": 82,
-          "pages": 8
+          "page": 102,
+          "pages": 10
         },
         {
           "id": "g10-core-mathematics-ch-2-8",
@@ -106,8 +107,8 @@
           "number": 11,
           "title": "Vectors I",
           "anchor": "ch-2-8",
-          "page": 90,
-          "pages": 8
+          "page": 112,
+          "pages": 11
         },
         {
           "id": "g10-core-mathematics-ch-2-9",
@@ -115,8 +116,8 @@
           "number": 12,
           "title": "Linear Motion",
           "anchor": "ch-2-9",
-          "page": 98,
-          "pages": 8
+          "page": 123,
+          "pages": 10
         },
         {
           "id": "g10-core-mathematics-ch-3-1",
@@ -124,8 +125,8 @@
           "number": 13,
           "title": "Statistics I",
           "anchor": "ch-3-1",
-          "page": 106,
-          "pages": 8
+          "page": 133,
+          "pages": 12
         },
         {
           "id": "g10-core-mathematics-ch-3-2",
@@ -133,25 +134,20 @@
           "number": 14,
           "title": "Probability I",
           "anchor": "ch-3-2",
-          "page": 114,
-          "pages": 8
+          "page": 145,
+          "pages": 9
         }
       ],
       "html": {
         "path": "g10-core-mathematics.html",
-        "bytes": 1366791,
-        "sha256": "7ea118656a1a7fe474edc676e182848a8c13c3395748410f64b7a75cc5e3a5e7"
-      },
-      "pdf": {
-        "path": "g10-core-mathematics.pdf",
-        "bytes": 3137460,
-        "sha256": "ec43a4e1736e3ed009bda17aa0b33c6114024741480fdf7ab0594193a45a9d83"
+        "bytes": 1492512,
+        "sha256": "7a5bb63de41d40448b190718653869b9a5b9a293aa1ac356300105e0fb103ac9"
       }
     },
     {
       "id": "g10-computer-studies",
       "title": "Computer Studies",
-      "pages": 155,
+      "pages": 178,
       "chapters": [
         {
           "id": "g10-computer-studies-ch-1-1",
@@ -169,7 +165,7 @@
           "title": "Computer Organisation and Architecture",
           "anchor": "ch-1-2",
           "page": 14,
-          "pages": 16
+          "pages": 13
         },
         {
           "id": "g10-computer-studies-ch-1-3",
@@ -177,7 +173,7 @@
           "number": 3,
           "title": "Input and Output Devices",
           "anchor": "ch-1-3",
-          "page": 30,
+          "page": 27,
           "pages": 12
         },
         {
@@ -186,7 +182,7 @@
           "number": 4,
           "title": "Computer Storage",
           "anchor": "ch-1-4",
-          "page": 42,
+          "page": 39,
           "pages": 11
         },
         {
@@ -195,8 +191,8 @@
           "number": 5,
           "title": "Central Processing Unit",
           "anchor": "ch-1-5",
-          "page": 53,
-          "pages": 7
+          "page": 50,
+          "pages": 9
         },
         {
           "id": "g10-computer-studies-ch-1-6",
@@ -204,8 +200,8 @@
           "number": 6,
           "title": "Operating System",
           "anchor": "ch-1-6",
-          "page": 60,
-          "pages": 8
+          "page": 59,
+          "pages": 10
         },
         {
           "id": "g10-computer-studies-ch-1-7",
@@ -213,8 +209,8 @@
           "number": 7,
           "title": "Computer Setup",
           "anchor": "ch-1-7",
-          "page": 68,
-          "pages": 7
+          "page": 69,
+          "pages": 9
         },
         {
           "id": "g10-computer-studies-ch-2-1",
@@ -222,8 +218,8 @@
           "number": 8,
           "title": "Data Communication",
           "anchor": "ch-2-1",
-          "page": 75,
-          "pages": 8
+          "page": 78,
+          "pages": 10
         },
         {
           "id": "g10-computer-studies-ch-2-2",
@@ -231,8 +227,8 @@
           "number": 9,
           "title": "Data Transmission Media",
           "anchor": "ch-2-2",
-          "page": 83,
-          "pages": 8
+          "page": 88,
+          "pages": 10
         },
         {
           "id": "g10-computer-studies-ch-2-3",
@@ -240,8 +236,8 @@
           "number": 10,
           "title": "Computer Network Elements",
           "anchor": "ch-2-3",
-          "page": 91,
-          "pages": 8
+          "page": 98,
+          "pages": 11
         },
         {
           "id": "g10-computer-studies-ch-2-4",
@@ -249,8 +245,8 @@
           "number": 11,
           "title": "Network Topologies",
           "anchor": "ch-2-4",
-          "page": 99,
-          "pages": 7
+          "page": 109,
+          "pages": 9
         },
         {
           "id": "g10-computer-studies-ch-3-1",
@@ -258,8 +254,8 @@
           "number": 12,
           "title": "Computer Programming Concepts",
           "anchor": "ch-3-1",
-          "page": 106,
-          "pages": 8
+          "page": 118,
+          "pages": 9
         },
         {
           "id": "g10-computer-studies-ch-3-2",
@@ -267,8 +263,8 @@
           "number": 13,
           "title": "Program Development Overview",
           "anchor": "ch-3-2",
-          "page": 114,
-          "pages": 8
+          "page": 127,
+          "pages": 9
         },
         {
           "id": "g10-computer-studies-ch-3-3",
@@ -276,8 +272,8 @@
           "number": 14,
           "title": "Identifiers and Operators",
           "anchor": "ch-3-3",
-          "page": 122,
-          "pages": 8
+          "page": 136,
+          "pages": 11
         },
         {
           "id": "g10-computer-studies-ch-3-4",
@@ -285,8 +281,8 @@
           "number": 15,
           "title": "Control Structures",
           "anchor": "ch-3-4",
-          "page": 130,
-          "pages": 8
+          "page": 147,
+          "pages": 10
         },
         {
           "id": "g10-computer-studies-ch-3-5",
@@ -294,8 +290,8 @@
           "number": 16,
           "title": "Data Structures",
           "anchor": "ch-3-5",
-          "page": 138,
-          "pages": 8
+          "page": 157,
+          "pages": 10
         },
         {
           "id": "g10-computer-studies-ch-3-6",
@@ -303,19 +299,14 @@
           "number": 17,
           "title": "Functions",
           "anchor": "ch-3-6",
-          "page": 146,
-          "pages": 8
+          "page": 167,
+          "pages": 10
         }
       ],
       "html": {
         "path": "g10-computer-studies.html",
-        "bytes": 352069,
-        "sha256": "14b1e7d4765f581495f6f3fa46519c044d523ad04a6d53e7651b3ac3db071683"
-      },
-      "pdf": {
-        "path": "g10-computer-studies.pdf",
-        "bytes": 2463971,
-        "sha256": "32401d219191fe3e3b541f74e9a2cb2a7b05d1281f0f94ba30e7f7e2210a06b2"
+        "bytes": 3818435,
+        "sha256": "46de4fa5bee68ea5a0e6a32acf1da12300026d9b3faa16cc61d2b700bae2b837"
       }
     }
   ]

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { learnerBooks } from '../src/lib/learner-release.mjs';
 
 const books = learnerBooks();
-assert.deepEqual(books.map(b => [b.chapters.length, b.pages]), [[14, 123], [17, 155]]);
+assert.deepEqual(books.map(b => [b.chapters.length, b.pages]), [[14, 155], [17, 178]]);
 const html = path => readFileSync('.next/server/' + path + '.html', 'utf8');
 const catalog = html('pages/learning-resources');
 assert(html('app/index').includes('href="/learning-resources"'));
@@ -18,12 +18,13 @@ for (const route of ['learning-resources', 'exams', 'teacher-tools']) {
   if (route !== 'learning-resources') assert(page.includes('There are no public'));
 }
 for (const book of books) {
-  const base = '/learning-resources/1.0.0-rc.1/' + book.id;
+  const base = '/learning-resources/1.0.0-rc.3/' + book.id;
   const reader = readFileSync('public' + base + '.html', 'utf8');
-  for (const ext of ['html', 'pdf']) assert(catalog.includes('href="' + base + '.' + ext + '"'));
+  assert(catalog.includes('href="' + base + '.html"'));
+  assert(!catalog.includes('.pdf') && catalog.includes('Download PDF · Premium'));
   for (const { anchor } of book.chapters) {
     assert(catalog.includes('href="' + base + '.html#' + anchor + '"'));
     assert(reader.includes('id="' + anchor + '"'));
   }
 }
-console.log('Verified homepage, supplemental catalog, 31 chapter targets, both readers and PDFs, exams and teacher tools');
+console.log('Verified homepage, supplemental catalog, 31 chapter targets, both readers and Premium controls, exams and teacher tools');

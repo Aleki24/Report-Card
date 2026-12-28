@@ -118,6 +118,7 @@ export default function SignInScreen() {
             subtitle={verification.pending ? 'Confirm it’s you to finish signing in.' : <>Sign in to your <Wordmark /> account to continue</>}
             footer={verification.pending ? null : (
                 <>
+                    <AuthFootnote><AuthLink label="Learning Resources" onPress={() => router.push('/learning-resources')} /> · Read free without signing in</AuthFootnote>
                     <AuthFootnote>Don’t have an account? <AuthLink label="Create one" onPress={() => router.push('/(auth)/sign-up')} /></AuthFootnote>
                     <AuthFootnote>First time? <AuthLink label="Activate your account" onPress={() => router.push('/(auth)/activate')} /></AuthFootnote>
                     <AuthFootnote>Need help? <AuthLink label="Read the user guides" onPress={() => router.push('/help')} /></AuthFootnote>

@@ -16,7 +16,7 @@ test('unpublished checkout has no cards, partial or unrelated releases are rejec
   assert.deepEqual(learnerBooks(root), []);
   mkdirSync(root);
   assert.deepEqual(learnerBooks(root), []);
-  mkdirSync(join(root, '1.0.0-rc.1'));
+  mkdirSync(join(root, '1.0.0-rc.3'));
   assert.throws(() => learnerBooks(root));
   mkdirSync(join(root, 'draft'));
   assert.throws(() => learnerBooks(root));
@@ -29,11 +29,11 @@ test('only the complete pinned public release is accepted', t => {
     assert.deepEqual(books, []);
     return;
   }
-  assert.deepEqual(books.map(b => [b.chapters.length, b.pages]), [[14, 123], [17, 155]]);
-  for (const name of ['manifest.json', 'g10-core-mathematics.html', 'g10-computer-studies.pdf', 'extra.txt']) {
+  assert.deepEqual(books.map(b => [b.chapters.length, b.pages]), [[14, 155], [17, 178]]);
+  for (const name of ['online.json', 'manifest.json', 'g10-core-mathematics.html', 'g10-computer-studies.pdf', 'extra.txt']) {
     const root = temporaryRoot(t);
     cpSync(source, root, { recursive: true });
-    writeFileSync(join(root, '1.0.0-rc.1', name), 'unexpected');
+    writeFileSync(join(root, '1.0.0-rc.3', name), 'unexpected');
     assert.throws(() => learnerBooks(root));
   }
 });

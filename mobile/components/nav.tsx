@@ -2,7 +2,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useMemo, useState } from 'react';
 import { Text, TextInput, View, useWindowDimensions, type ColorValue } from 'react-native';
 import { Redirect, useRouter, type Href } from 'expo-router';
-import { LifeBuoy, LogOut, Search, type LucideIcon } from 'lucide-react-native';
+import { BookOpen, LifeBuoy, LogOut, Search, type LucideIcon } from 'lucide-react-native';
 import { fonts, makeStyles, radius, shadowFor, spacing, useTheme } from '@/lib/theme';
 import { hueForHref, pageIdentity } from '@/lib/hues';
 import { useSignOut } from '@/lib/useSignOut';
@@ -99,7 +99,11 @@ export function MoreList({ items, description }: { items: readonly MoreItem[]; d
             const i = SECTION_ORDER.indexOf(pageIdentity(item.href)?.eyebrow ?? '');
             return i === -1 ? SECTION_ORDER.length : i;
         };
-        return items
+        const learning: MoreItem = {
+            key: 'learning-resources', title: 'Learning Resources', icon: BookOpen,
+            description: 'Free Grade 10 study books, mathematics and computer studies', href: '/learning-resources',
+        };
+        return [learning, ...items]
             .filter((i) => !q || `${i.title} ${i.description}`.toLowerCase().includes(q))
             .map((item, index) => ({ item, index }))
             .sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index)

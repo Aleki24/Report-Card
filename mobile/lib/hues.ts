@@ -12,6 +12,7 @@ export interface PageIdentity {
  * page headers (each page.tsx under src/app), keyed by the app's routes.
  */
 const PAGES: Readonly<Record<string, PageIdentity>> = {
+    '/learning-resources': { hue: 'teal', eyebrow: 'Academics' },
     '/staff/exams': { hue: 'blue', eyebrow: 'Academics' },
     '/staff/reports': { hue: 'violet', eyebrow: 'Academics' },
     '/staff/attendance': { hue: 'teal', eyebrow: 'Academics' },
