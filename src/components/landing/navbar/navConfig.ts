@@ -5,6 +5,7 @@ export type NavItem = { kind: 'link'; label: string; href: string } | { kind: 'f
 
 export const NAV_ITEMS: NavItem[] = [
   { kind: 'link', label: 'Home', href: '/' },
+  { kind: 'link', label: 'Learning resources', href: '/learning-resources' },
   { kind: 'features', label: 'Features' },
   { kind: 'link', label: 'Contact', href: '/contact' },
   { kind: 'link', label: 'Pricing', href: '/pricing' },

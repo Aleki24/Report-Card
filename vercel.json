@@ -5,9 +5,8 @@
     ],
     "git": {
         "deploymentEnabled": {
-            "claude/**": false,
-            "isolation/grade10-3500507-b41e9": false
+            "claude/**": false
         }
     },
-    "ignoreCommand": "exit 0"
+    "buildCommand": "node scripts/verify-isolated-preview.cjs && node --test tests/exam-archive.test.mjs tests/learner-release.test.mjs && npm run build && node scripts/check-catalog-preview.cjs"
 }

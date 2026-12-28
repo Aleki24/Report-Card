@@ -1,0 +1,2 @@
+# Preserve the reviewed release bytes even on autocrlf checkouts.
+public/learning-resources/1.0.0-rc.1/* -text
