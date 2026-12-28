@@ -1,31 +1,31 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- Public reader uses ordinary links. */
 'use client';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, List, Maximize2, Minimize2, Search } from 'lucide-react';
-import { Wordmark } from '@/components/Wordmark';
+import { ArrowLeft, ArrowRight, BookOpen, ChevronLeft, ChevronRight, ChevronsUp, ChevronsDown, List, Maximize2, Minimize2, Search } from 'lucide-react';
 
 export type Book = { id: string; title: string; pages: number; chapters: { anchor: string; title: string }[] };
-const release = '/learning-resources/1.0.0-rc.5.2/';
-const control = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-blue-400 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-40';
+const release = '/learning-resources/1.0.0-rc.5.3/';
+const control = 'inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 transition hover:border-blue-400 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-40';
 
 export default function BookReader({ book, libraryHref = '/learning-resources', accountLabel, accountControl }: { book: Book; libraryHref?: string; accountLabel?: string; accountControl?: ReactNode }) {
   const [index, setIndex] = useState(0);
-  const [cover, setCover] = useState<'front' | 'back' | null>('front');
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [focus, setFocus] = useState(false);
+  const [hideControls, setHideControls] = useState(false);
+  const immersive = focus || hideControls;
   const [largerText, setLargerText] = useState(0);
   const [wide, setWide] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const cleanup = useRef<(() => void) | null>(null);
+  const boundDocument = useRef<Document | null>(null);
   const title = book.chapters[index]?.title ?? book.title;
   const html = release + book.id + '.html';
   const find = useCallback((hash: string) => book.chapters.findIndex(ch => hash === '#' + ch.anchor || hash.startsWith('#' + ch.anchor + '-')), [book.chapters]);
   const go = useCallback((i: number) => {
     if (i < 0 || i >= book.chapters.length) return;
     setIndex(i);
-    setCover(null);
     setExpanded(false);
     const anchor = '#' + book.chapters[i].anchor;
     window.history.replaceState(null, '', anchor);
@@ -39,14 +39,14 @@ export default function BookReader({ book, libraryHref = '/learning-resources', 
   useEffect(() => {
     function syncHash() {
       const i = find(window.location.hash);
-      if (i >= 0) { setCover(null); go(i); }
+      if (i >= 0) go(i);
     }
     syncHash();
     window.addEventListener('hashchange', syncHash);
-    return () => { window.removeEventListener('hashchange', syncHash); cleanup.current?.(); };
+    return () => { window.removeEventListener('hashchange', syncHash); cleanup.current?.(); boundDocument.current=null; };
   }, [find, go]);
   useEffect(() => {
-    const exit = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { setFocus(false); setExpanded(false); } };
+    const exit = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { setFocus(false); setExpanded(false); setHideControls(false); } };
     window.addEventListener('keydown', exit);
     return () => window.removeEventListener('keydown', exit);
   }, []);
@@ -61,7 +61,8 @@ export default function BookReader({ book, libraryHref = '/learning-resources', 
     // Screen-only presentation: the exact original book and its print styling remain unchanged.
     style.textContent = `@media screen {
       body { background: #edf2f7; }
-      body > nav { position: static; padding: .35em .5em; }
+      body > nav { display:none !important; }
+      body > main > section.book-cover { width:100%; max-width:760px; margin:0 auto 10px; padding:0; }
       body > main > section { max-width: ${isWide ? '1180px' : '820px'}; width: calc(100% - 12px); margin: 6px auto 14px; padding: clamp(18px, 3.2vw, 42px); scroll-margin-top: 6px; }
       .pagebody { font-size: ${desktopText}px; line-height: 1.48; }
       .pagebody h2.topicname { scroll-margin-top: 8px; }
@@ -79,10 +80,12 @@ export default function BookReader({ book, libraryHref = '/learning-resources', 
   }, [wide, largerText, loaded]);
 
   function bindFrame() {
-    cleanup.current?.();
     const doc = frame.current?.contentDocument;
     const view = frame.current?.contentWindow;
-    if (!doc || !view) return;
+    if (!doc || !view || !doc.getElementById(book.chapters[0]?.anchor ?? 'invalid')) return false;
+    if (boundDocument.current === doc) return true;
+    cleanup.current?.();
+    boundDocument.current=doc;
     styleFrame(doc, wide, largerText);
     setLoaded(true);
     let scrolling = 0;
@@ -116,60 +119,63 @@ export default function BookReader({ book, libraryHref = '/learning-resources', 
     };
     view.addEventListener('scroll', refresh, { passive: true });
     doc.addEventListener('click', click);
-    const escapeFocus = (event: KeyboardEvent) => { if (event.key === 'Escape') { setFocus(false); setExpanded(false); } };
+    const escapeFocus = (event: KeyboardEvent) => { if (event.key === 'Escape') { setFocus(false); setExpanded(false); setHideControls(false); } };
     doc.addEventListener('keydown', escapeFocus);
     const requested = find(window.location.hash);
     if (requested >= 0) go(requested);
     else refresh();
     cleanup.current = () => { view.removeEventListener('scroll', refresh); doc.removeEventListener('click', click); doc.removeEventListener('keydown', escapeFocus); if(scrolling) window.cancelAnimationFrame(scrolling); };
+    return true;
+  }
+  // An iframe served from cache can finish loading before React hydrates.
+  // Bind it on mount as well as onLoad, without a permanently visible loading row.
+  useEffect(() => {
+    if (bindFrame()) return;
+    const timer=window.setInterval(() => { if (bindFrame()) window.clearInterval(timer); }, 200);
+    const cap=window.setTimeout(() => window.clearInterval(timer), 15000);
+    return () => {window.clearInterval(timer);window.clearTimeout(cap);};
+  }, [html]);
+  function goSpecial(target: 'contents' | 'glossary') {
+    setExpanded(false);
+    frame.current?.contentDocument?.getElementById(target)?.scrollIntoView({block:'start'});
   }
 
   return (
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-[#f0f4fa] text-slate-900">
 
-      <header className={(focus ? 'hidden' : 'shrink-0') + ' border-b border-slate-200 bg-white'}>
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-3 py-1.5 md:px-5">
-          <div className="flex items-center gap-3">
-            <a href={libraryHref} className={control} aria-label="Back to library"><ArrowLeft size={18} aria-hidden/><span className="hidden sm:inline">{accountLabel ? 'My library' : 'Library'}</span></a>
-            <div className="hidden text-xl font-extrabold sm:block"><Wordmark /></div>
-          </div>
-          <div className="min-w-0 flex-1 text-right sm:text-left">
-            <p className="text-[11px] font-bold uppercase tracking-widest text-blue-700">Grade 10 · {accountLabel ?? 'Public study book'}</p>
-            <h1 className="truncate text-base font-extrabold sm:text-lg">{book.title}</h1>
-          </div>
-          <span className="hidden rounded-full bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 md:inline-flex"><Check size={15} className="mr-1" aria-hidden/> Free online</span>{accountControl}
-        </div>
-      </header>
-      <div className={'mx-auto flex w-full min-h-0 flex-1 flex-col ' + (focus ? 'max-w-none p-1' : 'max-w-[1800px] p-1.5 sm:px-3 lg:px-4')}>
-        <section aria-label="Reading controls" className="mb-1.5 flex shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
-          <div className="flex min-w-0 grow items-center gap-2">
-            <button className={control + ' lg:hidden'} type="button" onClick={() => {setExpanded(x => !x);setFocus(false)}} aria-expanded={expanded} aria-controls="reader-chapters"><List size={18} aria-hidden/><span>Chapters</span></button>
-            <div className="min-w-0 flex-1 px-1">
-              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500">
-                <span>Chapter {index+1} / {book.chapters.length}</span><span className="hidden sm:inline">{book.pages} pages</span>
-              </div>
-              <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Current chapter" aria-valuemin={1} aria-valuemax={book.chapters.length} aria-valuenow={index+1}><div className="h-full rounded-full bg-blue-600" style={{width: ((index+1)/book.chapters.length*100)+'%'}}/></div>
-              <p className="mt-0.5 max-w-[390px] truncate text-xs font-bold sm:text-sm" aria-live="polite">{title}</p>
+      <div className={'relative mx-auto flex w-full min-h-0 flex-1 flex-col '+(immersive?'max-w-none p-0.5':'max-w-[1800px] p-1 sm:px-2')}>
+        {!hideControls && <header aria-label="Reading controls" className="mb-1 flex shrink-0 flex-wrap items-center justify-between gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+          <div className="flex min-w-0 grow items-center gap-1.5">
+            <a href={libraryHref} className={control} aria-label="Back to library"><ArrowLeft size={17} aria-hidden/><span className="hidden xl:inline">{accountLabel?'My library':'Library'}</span></a>
+            <button className={control+' lg:hidden'} onClick={()=>{setExpanded(x=>!x);setFocus(false)}} aria-expanded={expanded} aria-controls="reader-chapters"><List size={17} aria-hidden/><span>Chapters</span></button>
+            {focus && <button className={control.replace('inline-flex','')+' hidden lg:inline-flex'} onClick={()=>setFocus(false)} aria-label="Show chapter list"><List size={17} aria-hidden/></button>}
+            <div className="min-w-0 flex-1 pl-1">
+              <div className="flex items-baseline gap-2"><h1 className="truncate text-sm font-extrabold leading-4">{book.title}</h1><span className="hidden xl:inline text-[10px] font-bold text-blue-700">{accountLabel ?? 'GRADE 10'}</span></div>
+              <p className="truncate text-[11px] font-semibold text-slate-600" aria-live="polite">Chapter {index+1} / {book.chapters.length} · {title}</p>
+              <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Current chapter" aria-valuemin={1} aria-valuemax={book.chapters.length} aria-valuenow={index+1}><div className="h-full rounded-full bg-blue-600" style={{width: ((index+1)/book.chapters.length*100)+'%'}}/></div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button className={control.replace('inline-flex', '') + ' hidden lg:inline-flex'} onClick={() => setCover(cover ? null : 'front')} aria-label="Toggle front cover">{cover ? 'Read book' : 'Cover'}</button>
-            <button className={control} aria-label="Previous chapter" onClick={() => go(index-1)} disabled={index===0}><ChevronLeft size={19} aria-hidden/><span className="hidden md:inline">Previous</span></button>
-            <button className={control} aria-label="Next chapter" onClick={() => go(index+1)} disabled={index===book.chapters.length-1}><span className="hidden md:inline">Next</span><ChevronRight size={19} aria-hidden/></button>
-            <button className={control.replace('inline-flex', '') + ' hidden md:inline-flex'} title="Toggle page width" onClick={() => setWide(x=>!x)} aria-pressed={wide}>{wide ? 'Wide page' : 'Compact page'}</button>
-            <button className={control} onClick={() => setLargerText(n=>Math.max(-1,n-1))} disabled={largerText<=-1} aria-label="Decrease text size">A−</button>
-            <button className={control} onClick={() => setLargerText(n=>Math.min(3,n+1))} disabled={largerText>=3} aria-label="Increase text size">A+</button>
-            <button className={control} onClick={() => {setFocus(x=>!x);setExpanded(false)}} aria-pressed={focus} title={focus?'Exit focus':'Focus mode'}>{focus?<Minimize2 size={18} aria-hidden/>:<Maximize2 size={18} aria-hidden/>}<span className="hidden sm:inline">{focus?'Exit focus':'Focus'}</span><span className="sr-only sm:hidden">{focus?'Exit focus':'Focus mode'}</span></button>
+          <div className="flex flex-wrap items-center gap-1">
+            <button className={control} onClick={()=>go(index-1)} aria-label="Previous chapter" disabled={index===0}><ChevronLeft size={18} aria-hidden/></button>
+            <button className={control} onClick={()=>go(index+1)} aria-label="Next chapter" disabled={index===book.chapters.length-1}><ChevronRight size={18} aria-hidden/></button>
+            <button className={control.replace('inline-flex','')+' hidden lg:inline-flex'} onClick={()=>setWide(x=>!x)} aria-pressed={wide} aria-label="Toggle page width">{wide?'Wide':'Compact'}</button>
+            <button className={control} onClick={()=>setLargerText(n=>Math.max(-1,n-1))} disabled={largerText<=-1} aria-label="Decrease text size">A−</button>
+            <button className={control} onClick={()=>setLargerText(n=>Math.min(3,n+1))} disabled={largerText>=3} aria-label="Increase text size">A+</button>
+            <button className={control} onClick={()=>{setFocus(x=>!x);setExpanded(false)}} aria-pressed={focus} aria-label={focus?'Exit focus':'Focus mode'}>{focus?<Minimize2 size={17}/>:<Maximize2 size={17}/>}<span className="hidden xl:inline">{focus?'Exit focus':'Focus'}</span></button>
+            <button className={control+' border-blue-300 text-blue-800'} aria-label="Hide controls" onClick={()=>{setHideControls(true);setExpanded(false)}}><ChevronsUp size={17}/><span className="hidden sm:inline">Hide</span></button>
+            {accountControl}
           </div>
-        </section>
-        <div className={'relative grid min-h-0 flex-1 gap-2 '+(focus?'grid-cols-1':'grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)]')}>
-          <aside id="reader-chapters" className={(focus?'hidden':expanded?'absolute inset-x-0 top-0 z-20 flex lg:static':'hidden lg:flex')+' min-h-0 min-w-0 max-h-full flex-col rounded-xl border border-slate-200 bg-white shadow-sm'}>
+        </header>}
+        {hideControls && <button type="button" className="absolute right-3 top-3 z-30 flex min-h-10 items-center gap-1 rounded-full border border-blue-300 bg-white/95 px-3 py-2 text-xs font-bold text-blue-900 shadow-md focus-visible:ring-2 focus-visible:ring-blue-700" onClick={()=>setHideControls(false)} aria-label="Show controls"><ChevronsDown size={17}/> Show controls</button>}
+        <div className={'relative grid min-h-0 flex-1 gap-2 '+(immersive?'grid-cols-1':'grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)]')}>
+          <aside id="reader-chapters" className={(immersive?'hidden':expanded?'absolute inset-x-0 top-0 z-20 flex lg:static':'hidden lg:flex')+' min-h-0 min-w-0 max-h-full flex-col rounded-xl border border-slate-200 bg-white shadow-sm'}>
             <div className="shrink-0 p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 font-bold"><BookOpen size={18} className="text-blue-700" aria-hidden/> Table of contents</div>
                 <button className={control+' lg:hidden'} onClick={()=>setExpanded(false)} aria-label="Close chapter list"><ChevronLeft size={18}/></button>
               </div>
-              <label className="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-500 focus-within:ring-2 focus-within:ring-blue-500"><Search size={17} aria-hidden/><input className="min-w-0 w-full bg-transparent py-1 text-sm text-slate-900 outline-none" type="search" placeholder="Find a chapter" aria-label="Search chapters" value={search} onChange={e => setSearch(e.target.value)}/></label>
+              <label className="mt-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-500 focus-within:ring-2 focus-within:ring-blue-500"><Search size={17} aria-hidden/><input className="min-w-0 w-full bg-transparent py-1 text-sm text-slate-900 outline-none" type="search" placeholder="Find a chapter" aria-label="Search chapters" value={search} onChange={e => setSearch(e.target.value)}/></label>
+              <div className="mt-2 flex flex-wrap gap-2 text-xs"><button className="min-h-9 rounded-lg bg-slate-100 px-2 font-semibold" onClick={()=>goSpecial('contents')}>Contents</button><button className="min-h-9 rounded-lg bg-slate-100 px-2 font-semibold" onClick={()=>goSpecial('glossary')}>Glossary</button></div>
             </div>
             <nav aria-label="Book chapters" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
               {book.chapters.map((ch,i)=>({ch,i})).filter(({ch})=>ch.title.toLowerCase().includes(search.toLowerCase())).map(({ch,i})=>
@@ -179,21 +185,13 @@ export default function BookReader({ book, libraryHref = '/learning-resources', 
               {!book.chapters.some(ch=>ch.title.toLowerCase().includes(search.toLowerCase()))&&<p className="px-3 py-4 text-sm text-slate-500">No matching chapters.</p>}
             </nav>
           </aside>
-          <main className={'flex min-h-0 min-w-0 flex-col rounded-xl border border-slate-200 bg-slate-100 shadow-sm ' + (focus ? 'p-0.5' : 'p-1 sm:p-2')}>
+          <main className={'flex min-h-0 min-w-0 flex-col rounded-xl border border-slate-200 bg-slate-100 shadow-sm ' + (immersive ? 'p-0.5' : 'p-1 sm:p-2')}>
             <div className={'relative mx-auto flex w-full min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm '+(wide?'max-w-none':'max-w-[900px]')}>
-              {cover && <div className="absolute inset-0 z-10 flex min-h-0 flex-col items-center gap-2 overflow-auto bg-slate-100 p-3" aria-label={cover==='front'?'Front cover':'Back cover'}>
-                <img src={'/images/books/' + book.id + '-' + cover + '.svg'} alt={book.title + (cover==='front'?' Grade 10 learner book front cover':' back cover with Skulbase platform information')} className="min-h-0 max-h-full max-w-full flex-1 object-contain drop-shadow-md" />
-                <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
-                  <button className={control + ' border-blue-500 text-blue-800'} onClick={() => go(0)}>Start reading <ArrowRight size={16} aria-hidden/></button>
-                  <button className={control} onClick={() => setCover(cover==='front'?'back':'front')}>{cover==='front'?'Back cover':'Front cover'}</button>
-                </div>
-              </div>}
-              {!loaded && <p className="px-4 py-3 text-sm text-slate-600" role="status">Opening your book…</p>}
-              <iframe aria-hidden={!!cover} tabIndex={cover?-1:0} ref={frame} onLoad={bindFrame} src={html} sandbox="allow-same-origin" title={book.title+' learner textbook'} className="block h-full min-h-0 w-full flex-1 border-0" />
+              {!loaded && <p className="pointer-events-none absolute right-2 top-2 z-20 rounded-full bg-white/90 px-3 py-1 text-xs text-slate-600 shadow-sm" role="status">Opening your book…</p>}
+              <iframe ref={frame} onLoad={bindFrame} src={html} sandbox="allow-same-origin" title={book.title+' learner textbook'} className="block h-full min-h-0 w-full flex-1 border-0" />
             </div>
-            <div className={(focus ? 'hidden' : 'hidden lg:flex') + ' shrink-0 flex-wrap items-center justify-between gap-2 px-2 pt-1 text-xs font-medium text-slate-600'}>
+            <div className={(immersive ? 'hidden' : 'hidden lg:flex') + ' shrink-0 flex-wrap items-center justify-between gap-2 px-2 pt-1 text-xs font-medium text-slate-600'}>
               <span>Independent Skulbase learning resource · Subject teacher review pending</span>
-              <button className="font-semibold text-blue-800 underline min-h-9" onClick={() => setCover('back')}>Back cover</button>
               <a href={html} className="inline-flex min-h-9 items-center gap-1 font-semibold text-blue-800 underline">Open book directly <ArrowRight size={14} aria-hidden/></a>
             </div>
           </main>

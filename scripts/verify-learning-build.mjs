@@ -18,7 +18,7 @@ for (const route of ['learning-resources', 'exams', 'teacher-tools']) {
   if (route !== 'learning-resources') assert(page.includes('There are no public'));
 }
 for (const book of books) {
-  const base = '/learning-resources/1.0.0-rc.5.2/' + book.id;
+  const base = '/learning-resources/1.0.0-rc.5.3/' + book.id;
   const reader = readFileSync('public' + base + '.html', 'utf8');
   const route = '/learning-resources/read/' + book.id;
   assert(catalog.includes('href="' + route + '"'));

@@ -1,6 +1,6 @@
 {
   "schema": "skulbase.static-books.v1",
-  "version": "1.0.0-rc.5.2",
+  "version": "1.0.0-rc.5.3",
   "access": "free",
   "download_access": "premium",
   "grade": 10,
@@ -168,8 +168,8 @@
       ],
       "html": {
         "path": "g10-core-mathematics.html",
-        "bytes": 1778440,
-        "sha256": "1d8d3fc6b628090dfd0dfcca05b4efc10e3727424f0c5671c28d1359be152dbc"
+        "bytes": 1936922,
+        "sha256": "f9c455f38cee4361454d134281f2ef7eacfdca19e5a18124bac53f08ad9534c5"
       }
     },
     {
@@ -367,8 +367,8 @@
       ],
       "html": {
         "path": "g10-computer-studies.html",
-        "bytes": 4967429,
-        "sha256": "6d76630b2795a9ad940a4116fcb0f691f7fec5767cf1b5813e1cd69598098114"
+        "bytes": 5144471,
+        "sha256": "59068f908a9df86502dff13238c43cac6dca64ea60eee2e4cda6f75fff1dce56"
       }
     }
   ]

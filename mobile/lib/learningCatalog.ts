@@ -1,6 +1,6 @@
 // Public, version-pinned learner catalog. Never use a school API or session token here.
-export const RELEASE = 'https://skulbase.com/learning-resources/1.0.0-rc.5.2/';
-const MANIFEST_HASH = '797134563d4571a96755a3f51ba3ecfa3c49f0f2fbc5513483ee893a2a7d0a05';
+export const RELEASE = 'https://skulbase.com/learning-resources/1.0.0-rc.5.3/';
+const MANIFEST_HASH = '1ba08c4cd226edeb44cd2755d358c87c2bafc038b1593ad3c0b46b733314e962';
 const subjects = ['g10-core-mathematics', 'g10-computer-studies'] as const;
 
 export type Chapter = { title: string; anchor: string; number: number; pages: number };

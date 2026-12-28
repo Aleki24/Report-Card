@@ -21,7 +21,7 @@ export default function BookCatalog({books, libraryHref = '/learning-resources',
         const file=libraryHref+'/read/'+book.id;
         return <article key={book.id} id={book.id} className="min-w-0 scroll-mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm target:ring-2 target:ring-blue-600 dark:border-slate-700 dark:bg-slate-900">
           <div className="flex items-center gap-4 bg-slate-100 p-4 dark:bg-slate-800">
-            <a href={file} aria-label={'Open the '+book.title+' cover'} className="shrink-0 rounded-md shadow-md">
+            <a href={file} aria-label={'Read '+book.title+' from its front cover'} className="shrink-0 rounded-md shadow-md">
               <img src={'/images/books/'+book.id+'-front.svg'} alt={book.title+' Grade 10 front cover'} className="block w-28 rounded-md sm:w-36" />
             </a>
             <div className="min-w-0 py-1">

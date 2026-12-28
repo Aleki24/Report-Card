@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const version = '1.0.0-rc.5.2';
-const manifestHash = '797134563d4571a96755a3f51ba3ecfa3c49f0f2fbc5513483ee893a2a7d0a05';
+const version = '1.0.0-rc.5.3';
+const manifestHash = '1ba08c4cd226edeb44cd2755d358c87c2bafc038b1593ad3c0b46b733314e962';
 const digest = data => createHash('sha256').update(data).digest('hex');
 
 function check(ok, name) {
