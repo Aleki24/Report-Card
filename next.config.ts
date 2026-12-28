@@ -16,6 +16,17 @@ const nextConfig: NextConfig = {
     '/api/school/exam-marks/export': ['./public/fonts/report/inter-*.ttf'],
     '/api/academics/timetable/pdf': ['./public/fonts/report/inter-*.ttf'],
   },
+  async headers() {
+    return [{
+      source: '/learning-resources/1.0.0-rc.1/:asset',
+      headers: [
+        { key: 'Content-Security-Policy', value: "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Referrer-Policy', value: 'no-referrer' },
+        { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+      ],
+    }];
+  },
   // Old dashboard URLs folded into other pages. Kept as redirects rather than
   // pages so bookmarks and links in messages already sent still land somewhere.
   async redirects() {
