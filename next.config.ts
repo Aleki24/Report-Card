@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [{
-      source: '/learning-resources/1.0.0-rc.5.1/:asset',
+      source: '/learning-resources/1.0.0-rc.5.2/:asset',
       headers: [
         { key: 'Content-Security-Policy', value: "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
@@ -31,6 +31,8 @@ const nextConfig: NextConfig = {
   // pages so bookmarks and links in messages already sent still land somewhere.
   async redirects() {
     return [
+      { source: '/learning-resources/1.0.0-rc.5.1/g10-core-mathematics.html', destination: '/learning-resources/1.0.0-rc.5.2/g10-core-mathematics.html', permanent: false },
+      { source: '/learning-resources/1.0.0-rc.5.1/g10-computer-studies.html', destination: '/learning-resources/1.0.0-rc.5.2/g10-computer-studies.html', permanent: false },
       { source: '/dashboard/students', destination: '/dashboard/people', permanent: false },
       { source: '/dashboard/teachers', destination: '/dashboard/people?tab=teachers', permanent: false },
       { source: '/dashboard/parents', destination: '/dashboard/people?tab=parents', permanent: false },

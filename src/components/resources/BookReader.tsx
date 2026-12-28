@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, List
 import { Wordmark } from '@/components/Wordmark';
 
 export type Book = { id: string; title: string; pages: number; chapters: { anchor: string; title: string }[] };
-const release = '/learning-resources/1.0.0-rc.5.1/';
+const release = '/learning-resources/1.0.0-rc.5.2/';
 const control = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-blue-400 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-40';
 
 export default function BookReader({ book, libraryHref = '/learning-resources', accountLabel, accountControl }: { book: Book; libraryHref?: string; accountLabel?: string; accountControl?: ReactNode }) {

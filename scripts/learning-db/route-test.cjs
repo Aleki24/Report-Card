@@ -43,7 +43,7 @@ const mocks = {
   },object:async({Key,Bucket})=>{
     count++;
     assert.equal(Bucket,'mock');
-    assert.equal(Key,'learning/1.0.0-rc.5.1/'+bookId+'.pdf');
+    assert.equal(Key,'learning/1.0.0-rc.5.2/'+bookId+'.pdf');
     return {ContentType:'application/pdf',ContentLength:bytes.length,
       Body:{transformToByteArray:async()=>mode==='tamper'?Buffer.alloc(bytes.length):bytes}};
   }};

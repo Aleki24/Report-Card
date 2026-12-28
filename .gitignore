@@ -50,8 +50,8 @@ fix-admin.js
 
 # Only explicitly reviewed learner assets can enter version control.
 /public/learning-resources/*
-!/public/learning-resources/1.0.0-rc.5.1/
-/public/learning-resources/1.0.0-rc.5.1/*
-!/public/learning-resources/1.0.0-rc.5.1/online.json
-!/public/learning-resources/1.0.0-rc.5.1/g10-core-mathematics.html
-!/public/learning-resources/1.0.0-rc.5.1/g10-computer-studies.html
+!/public/learning-resources/1.0.0-rc.5.2/
+/public/learning-resources/1.0.0-rc.5.2/*
+!/public/learning-resources/1.0.0-rc.5.2/online.json
+!/public/learning-resources/1.0.0-rc.5.2/g10-core-mathematics.html
+!/public/learning-resources/1.0.0-rc.5.2/g10-computer-studies.html

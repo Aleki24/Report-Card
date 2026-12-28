@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { RELEASE, canNavigate, loadCatalog, readerURL } from '../lib/learningCatalog.ts';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
-const publicPath = '../../public/learning-resources/1.0.0-rc.5.1/';
+const publicPath = '../../public/learning-resources/1.0.0-rc.5.2/';
 const manifest = read(publicPath + 'online.json');
 const digest = async text => createHash('sha256').update(text).digest('hex');
 const url = RELEASE + 'online.json';
@@ -13,7 +13,7 @@ const url = RELEASE + 'online.json';
 test('anonymous catalog, no account or download fields, all live book anchors allowed', async t => {
     const signal = new AbortController().signal;
     t.mock.method(globalThis, 'fetch', async (target, options) => {
-        assert.equal(target, 'https://skulbase.com/learning-resources/1.0.0-rc.5.1/online.json');
+        assert.equal(target, 'https://skulbase.com/learning-resources/1.0.0-rc.5.2/online.json');
         assert.deepEqual(options, { credentials: 'omit', signal, redirect: 'error' });
         return { ok: true, url, text: async () => manifest };
     });
