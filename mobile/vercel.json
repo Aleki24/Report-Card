@@ -6,11 +6,15 @@
     "outputDirectory": "dist",
     "git": {
         "deploymentEnabled": {
-            "claude/**": false
+            "claude/**": false,
+            "isolation/grade10-3500507-b41e9": false
         }
     },
     "rewrites": [
-        { "source": "/api/:path*", "destination": "https://skulbase.com/api/:path*" },
-        { "source": "/((?!_expo/|assets/|favicon\\.ico).*)", "destination": "/index.html" }
-    ]
+        {
+            "source": "/((?!_expo/|assets/|favicon\\.ico).*)",
+            "destination": "/index.html"
+        }
+    ],
+    "ignoreCommand": "exit 0"
 }

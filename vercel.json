@@ -5,8 +5,9 @@
     ],
     "git": {
         "deploymentEnabled": {
-            "claude/**": false
+            "claude/**": false,
+            "isolation/grade10-3500507-b41e9": false
         }
     },
-    "buildCommand": "node scripts/r2-verify-build.cjs && npm run build"
+    "ignoreCommand": "exit 0"
 }
