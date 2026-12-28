@@ -8,5 +8,5 @@
             "claude/**": false
         }
     },
-    "buildCommand": "node scripts/r2-verify-build.cjs && npm run build"
+    "buildCommand": "node scripts/r2-verify-build.cjs && node --test tests/learner-release.test.mjs && npm run build && node scripts/verify-learning-build.mjs"
 }

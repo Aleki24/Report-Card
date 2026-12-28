@@ -47,3 +47,13 @@ dev-server*.log
 /.clerk/
 
 fix-admin.js
+
+# Only explicitly reviewed learner assets can enter version control.
+/public/learning-resources/*
+!/public/learning-resources/1.0.0-rc.1/
+/public/learning-resources/1.0.0-rc.1/*
+!/public/learning-resources/1.0.0-rc.1/manifest.json
+!/public/learning-resources/1.0.0-rc.1/g10-core-mathematics.html
+!/public/learning-resources/1.0.0-rc.1/g10-core-mathematics.pdf
+!/public/learning-resources/1.0.0-rc.1/g10-computer-studies.html
+!/public/learning-resources/1.0.0-rc.1/g10-computer-studies.pdf
