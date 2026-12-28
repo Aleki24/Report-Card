@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 
-// Generated only from the exact verified learner archive by scripts/stage-grade10.py.
+// Pinned from the exact verified RC5.1 learner archive; private PDF bytes are never in the public catalog.
 const editions = new Map<string, {bytes: number; sha256: string}>([
-  ['g10-core-mathematics', { bytes: 3414797, sha256: '320e91e5fa7ebaa2206a6a651937c12102a0f1f910fee439a68d1487d293b977' }],
-  ['g10-computer-studies', { bytes: 4223037, sha256: '86426b70101bc92152cd07245ebafb8b55fa717ceec9cdbef6af410a59359942' }],
+  ['g10-core-mathematics', { bytes: 5030703, sha256: '10a5d757c7e74afde0290220df7ba709dc0d1077de985ffcdb4458bdd5a80ec2' }],
+  ['g10-computer-studies', { bytes: 6055052, sha256: '8790373eba37dbd43de6879ad0b8829fb07236536ff879894b11bcf7649e21c4' }],
 ]);
 
 type Providers = {
@@ -30,7 +30,7 @@ export async function learningPdf(id: string, providers: Providers) {
     if (grant?.active !== true || grant.account !== account ||
         !Number.isFinite(grant.expiresAt) || grant.expiresAt <= Date.now()) return deny(403);
     if (!edition.bytes || !providers.readPrivate) return deny(503);
-    const data = await providers.readPrivate('learning/1.0.0-rc.3/' + id + '.pdf');
+    const data = await providers.readPrivate('learning/1.0.0-rc.5.1/' + id + '.pdf');
     if (data.byteLength !== edition.bytes ||
         createHash('sha256').update(new Uint8Array(data)).digest('hex') !== edition.sha256 ||
         grant.expiresAt <= Date.now()) return deny(503);

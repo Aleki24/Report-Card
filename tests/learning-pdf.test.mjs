@@ -31,7 +31,7 @@ test('offline release audit with synthetic grant and exact originals', {skip: !p
   for (const name of [id, 'g10-computer-studies']) {
     const data = readFileSync(process.env.LEARNER_AUDIT_DIR+'/'+name+'.pdf');
     const res = await learningPdf(name, {identity, entitlement:async()=>grant, readPrivate:async key=>{
-      assert.equal(key,'learning/1.0.0-rc.3/'+name+'.pdf');
+      assert.equal(key,'learning/1.0.0-rc.5.1/'+name+'.pdf');
       return Uint8Array.from(data).buffer;
     }});
     assert.equal(res.status,200);

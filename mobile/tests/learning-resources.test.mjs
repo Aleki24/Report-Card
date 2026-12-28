@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { RELEASE, canNavigate, loadCatalog, readerURL } from '../lib/learningCatalog.ts';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
-const publicPath = '../../public/learning-resources/1.0.0-rc.3/';
+const publicPath = '../../public/learning-resources/1.0.0-rc.5.1/';
 const manifest = read(publicPath + 'online.json');
 const digest = async text => createHash('sha256').update(text).digest('hex');
 const url = RELEASE + 'online.json';
@@ -13,12 +13,12 @@ const url = RELEASE + 'online.json';
 test('anonymous catalog, no account or download fields, all live book anchors allowed', async t => {
     const signal = new AbortController().signal;
     t.mock.method(globalThis, 'fetch', async (target, options) => {
-        assert.equal(target, 'https://skulbase.com/learning-resources/1.0.0-rc.3/online.json');
+        assert.equal(target, 'https://skulbase.com/learning-resources/1.0.0-rc.5.1/online.json');
         assert.deepEqual(options, { credentials: 'omit', signal, redirect: 'error' });
         return { ok: true, url, text: async () => manifest };
     });
     const books = await loadCatalog(signal, digest);
-    assert.deepEqual(books.map(b => [b.chapters.length, b.pages]), [[14, 155], [17, 178]]);
+    assert.deepEqual(books.map(b => [b.chapters.length, b.pages]), [[14, 241], [17, 283]]);
     assert.doesNotMatch(JSON.stringify(books), /pdf|premium|entitlement/i);
     for (const book of books) {
         const html = read(publicPath + book.id + '.html');

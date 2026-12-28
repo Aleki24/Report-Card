@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { learnerBooks } from '../src/lib/learner-release.mjs';
 
 const books = learnerBooks();
-assert.deepEqual(books.map(b => [b.chapters.length, b.pages]), [[14, 155], [17, 178]]);
+assert.deepEqual(books.map(b => [b.chapters.length, b.pages]), [[14, 241], [17, 283]]);
 const html = path => readFileSync('.next/server/' + path + '.html', 'utf8');
 const catalog = html('pages/learning-resources');
 assert(html('app/index').includes('href="/learning-resources"'));
@@ -18,12 +18,14 @@ for (const route of ['learning-resources', 'exams', 'teacher-tools']) {
   if (route !== 'learning-resources') assert(page.includes('There are no public'));
 }
 for (const book of books) {
-  const base = '/learning-resources/1.0.0-rc.3/' + book.id;
+  const base = '/learning-resources/1.0.0-rc.5.1/' + book.id;
   const reader = readFileSync('public' + base + '.html', 'utf8');
-  assert(catalog.includes('href="' + base + '.html"'));
-  assert(!catalog.includes('.pdf') && catalog.includes('Download PDF · Premium'));
+  const route = '/learning-resources/read/' + book.id;
+  assert(catalog.includes('href="' + route + '"'));
+  assert(html('pages/learning-resources/read/' + book.id).includes(base + '.html'));
+  assert(!catalog.includes('.pdf') && catalog.includes('PDF downloads currently unavailable'));
   for (const { anchor } of book.chapters) {
-    assert(catalog.includes('href="' + base + '.html#' + anchor + '"'));
+    assert(catalog.includes('href="' + route + '#' + anchor + '"'));
     assert(reader.includes('id="' + anchor + '"'));
   }
 }

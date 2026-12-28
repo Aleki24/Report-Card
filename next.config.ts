@@ -18,9 +18,9 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [{
-      source: '/learning-resources/1.0.0-rc.3/:asset',
+      source: '/learning-resources/1.0.0-rc.5.1/:asset',
       headers: [
-        { key: 'Content-Security-Policy', value: "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" },
+        { key: 'Content-Security-Policy', value: "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'no-referrer' },
         { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },

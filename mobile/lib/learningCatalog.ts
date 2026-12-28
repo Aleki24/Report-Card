@@ -1,6 +1,6 @@
 // Public, version-pinned learner catalog. Never use a school API or session token here.
-export const RELEASE = 'https://skulbase.com/learning-resources/1.0.0-rc.3/';
-const MANIFEST_HASH = '403c69b9bef21b38b48420c00b7814d81d075db5723435461ad06ea44ac8b346';
+export const RELEASE = 'https://skulbase.com/learning-resources/1.0.0-rc.5.1/';
+const MANIFEST_HASH = 'fdae41493d2f8fbc861eabda78309ad241496bb2acae2a287c3f855868086294';
 const subjects = ['g10-core-mathematics', 'g10-computer-studies'] as const;
 
 export type Chapter = { title: string; anchor: string; number: number; pages: number };
@@ -39,6 +39,6 @@ export function readerURL(book: StudyBook, anchor?: string) {
 export function canNavigate(book: StudyBook, url: string) {
     const base = readerURL(book);
     if (url === base || url === base + '#contents' || url === base + '#glossary') return true;
-    return book.chapters.some(ch => ['', '-s' + (ch.pages - 1), '-s' + ch.pages]
+    return book.chapters.some(ch => ['', '-review', '-progress']
         .some(suffix => url === base + '#' + ch.anchor + suffix));
 }

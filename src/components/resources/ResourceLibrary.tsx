@@ -1,5 +1,6 @@
 'use client';
 
+import { PublicBooksLink } from '@/components/resources/PublicBooksLink';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     ArrowLeft,
@@ -406,6 +407,7 @@ export default function ResourceLibrary({
                     )
                 }
             />
+            <PublicBooksLink />
             {alert}
             {notice && (
                 <p className="text-sm font-semibold text-emerald-600" role="status">

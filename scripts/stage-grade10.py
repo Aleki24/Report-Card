@@ -1,4 +1,4 @@
-"""Stage only the pinned learner ZIP in a clean local build tree."""
+"""Historical RC3-only staging tool. Do not run to overwrite a newer release."""
 import hashlib
 import json
 import re

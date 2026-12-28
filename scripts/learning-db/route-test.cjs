@@ -27,10 +27,11 @@ const mocks = {
  new Function('module','require',result.outputFiles[0].text)(output,require);
  Object.assign(process.env,{LEARNING_R2_ACCOUNT:'0'.repeat(32),LEARNING_R2_BUCKET:'mock',LEARNING_R2_READ_ID:'mock',LEARNING_R2_READ_SECRET:'mock'});
  for(const [user,mode,expected,reads] of [
-  [null,'none',401,0],['free','none',403,0],['paid','unknown',404,0],
+  [null,'none',401,0],['paid','disabled',503,0],['free','none',403,0],['paid','unknown',404,0],
   ['paid','error',503,0],['paid','expired',403,0],['paid','revoked',403,1],
   ['paid','tamper',503,1],['personal','ok',200,1],['student','ok',200,1]
  ]){
+  process.env.LEARNING_PDF_DELIVERY = mode === 'disabled' ? '' : 'verified';
   let calls=0,count=0;
   const bookId=mode==='unknown'?'not-a-book':'g10-core-mathematics';
   global.fixture={user,rpc:async(name,args)=>{
@@ -42,7 +43,7 @@ const mocks = {
   },object:async({Key,Bucket})=>{
     count++;
     assert.equal(Bucket,'mock');
-    assert.equal(Key,'learning/1.0.0-rc.3/'+bookId+'.pdf');
+    assert.equal(Key,'learning/1.0.0-rc.5.1/'+bookId+'.pdf');
     return {ContentType:'application/pdf',ContentLength:bytes.length,
       Body:{transformToByteArray:async()=>mode==='tamper'?Buffer.alloc(bytes.length):bytes}};
   }};

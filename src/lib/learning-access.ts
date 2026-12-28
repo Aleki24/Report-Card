@@ -15,7 +15,7 @@ export async function readLearningPdf(key: string): Promise<ArrayBuffer> {
     LEARNING_R2_READ_ID: accessKeyId, LEARNING_R2_READ_SECRET: secretAccessKey } = process.env;
   if (!account || !/^[a-f0-9]{32}$/.test(account) || !bucket || !/^[a-z0-9-]{3,63}$/.test(bucket)
       || !accessKeyId || !secretAccessKey ||
-      !/^learning\/1\.0\.0-rc\.3\/g10-(core-mathematics|computer-studies)\.pdf$/.test(key)) {
+      !/^learning\/1\.0\.0-rc\.5\.1\/g10-(core-mathematics|computer-studies)\.pdf$/.test(key)) {
     throw new Error('Private object unavailable');
   }
   const client = new S3Client({ region: 'auto', endpoint: 'https://' + account + '.r2.cloudflarestorage.com',

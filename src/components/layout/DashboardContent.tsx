@@ -1,5 +1,6 @@
 "use client";
 
+import { PublicBooksLink } from '@/components/resources/PublicBooksLink';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useUser } from '@clerk/nextjs';
@@ -86,7 +87,10 @@ export default function DashboardContent({ children }: { children: React.ReactNo
     // Don't render sidebar and header if on onboarding page
     // (Its controls stay usable in preview: joining with an invite code is allowed.)
     if (pathname === '/dashboard/onboarding') {
-        return <main data-preview-allow>{children}</main>;
+        return <main data-preview-allow>
+            <div className="mx-auto max-w-3xl px-4 pt-5"><PublicBooksLink /></div>
+            {children}
+        </main>;
     }
 
     return (

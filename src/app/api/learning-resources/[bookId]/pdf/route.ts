@@ -9,7 +9,8 @@ export async function GET(_request: Request, context: { params: Promise<{ bookId
   const { bookId } = await context.params;
   return learningPdf(bookId, {
     identity: async () => (await auth()).userId,
-    entitlement: learningEntitlement,
-    readPrivate: readLearningPdf,
+    // Keep the route closed until private delivery and entitlement checks pass in production.
+    ...(process.env.LEARNING_PDF_DELIVERY === 'verified'
+      ? { entitlement: learningEntitlement, readPrivate: readLearningPdf } : {}),
   });
 }

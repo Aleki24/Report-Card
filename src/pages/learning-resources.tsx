@@ -1,5 +1,4 @@
 import { learnerBooks } from '@/lib/learner-release.mjs';
-import { useState } from 'react';
 import { BookOpen, LockKeyhole, Monitor, Radical } from 'lucide-react';
 import { ResourceShell } from '@/components/landing/ResourceShell';
 
@@ -10,46 +9,10 @@ type Book = {
   chapters: { anchor: string; title: string }[];
 };
 
-const base = '/learning-resources/1.0.0-rc.3';
+const base = '/learning-resources/read';
 
 export async function getStaticProps() {
   return { props: { books: learnerBooks() } };
-}
-
-function Download({ book }: { book: Book }) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  async function save() {
-    setBusy(true);
-    setMessage('');
-    try {
-      const res = await fetch('/api/learning-resources/' + book.id + '/pdf', {
-        credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(45000),
-      });
-      if (res.status === 401) return setMessage('Sign in to download. Online reading is free.');
-      if (res.status === 403) return setMessage('Downloads require personal Premium or an eligible paid school plan.');
-      if (res.status !== 200 || res.headers.get('content-type') !== 'application/pdf') throw Error();
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(await res.blob());
-      link.href = url;
-      link.download = book.id + '.pdf';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch {
-      setMessage('Download unavailable. Try again or read online.');
-    } finally {
-      setBusy(false);
-    }
-  }
-  return <div>
-    <button type="button" disabled={busy} onClick={save}
-      className="flex items-center gap-2 rounded-lg bg-slate-100 px-4 py-3 text-slate-700">
-      <LockKeyhole size={18} aria-hidden /> {busy ? 'Checking access…' : 'Download PDF · Premium'}
-    </button>
-    <p role="status" className="max-w-sm text-sm font-normal">{message}</p>
-  </div>;
 }
 
 export default function Library({ books }: { books: Book[] }) {
@@ -66,11 +29,15 @@ export default function Library({ books }: { books: Book[] }) {
       <p className="mb-3 text-sm font-bold uppercase tracking-widest text-blue-700">Learning resources</p>
       <h1 className="text-4xl font-extrabold tracking-tight md:text-5xl">Grade 10 study books</h1>
       <p className="mt-4 max-w-xl text-lg text-slate-600">
-        Free supplemental preview for learners and teachers. Read online for free without an account.
+        Read both books online for free without an account.
       </p>
       <p className="mt-4 max-w-2xl rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm leading-6 text-blue-950">
         These independent, curriculum-aligned books are not official or approved by KICD or KNEC.
         Subject teacher review is pending. Use the books alongside your teacher’s guidance.
+      </p>
+      <p className="mt-4 text-sm text-slate-600">
+        Premium PDF access is KSh 300 per year for individuals and included for eligible learners
+        under an active paid full-system school subscription. Downloads are currently unavailable.
       </p>
       <nav aria-label="Browse by grade and subject" className="my-8 flex flex-wrap items-center gap-2">
         <a href="#grade-10" className="rounded-full bg-slate-900 px-4 py-3 text-sm font-bold text-white">Grade 10</a>
@@ -94,16 +61,18 @@ export default function Library({ books }: { books: Book[] }) {
               </div>
               <div className="p-5">
                 <div className="flex flex-wrap gap-3 text-sm font-bold">
-                  <a href={file + '.html'} aria-label={'Read ' + book.title} className="flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-3 text-white hover:bg-blue-800">
+                  <a href={file} aria-label={'Read ' + book.title} className="flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-3 text-white hover:bg-blue-800">
                     <BookOpen size={18} aria-hidden /> Read online
                   </a>
-                  <Download book={book} />
+                  <span className="flex items-center gap-2 px-2 py-3 text-slate-600">
+                    <LockKeyhole size={18} aria-hidden /> PDF downloads currently unavailable
+                  </span>
                 </div>
                 <details className="mt-5 border-t border-slate-200">
                   <summary className="cursor-pointer pt-4 pb-2 font-semibold">Table of contents</summary>
                   <ol className="list-decimal pl-6 marker:text-slate-500">
                     {book.chapters.map(ch => <li key={ch.anchor}>
-                      <a href={file + '.html#' + ch.anchor} className="block py-3 text-blue-800 hover:underline">{ch.title}</a>
+                      <a href={file + '#' + ch.anchor} className="block py-3 text-blue-800 hover:underline">{ch.title}</a>
                     </li>)}
                   </ol>
                 </details>
